@@ -108,6 +108,7 @@ func (c *BasicConsumer) Subscribe(ctx context.Context, handler ConsumerHandler) 
 				Key:       rec.Key,
 				Value:     rec.Value,
 				Partition: rec.Partition,
+				Offset:    rec.Offset,
 				Ts:        rec.Timestamp,
 			},
 		)
@@ -250,13 +251,7 @@ func (c *BasicConsumer) poll(ctx context.Context, handler consumerHandler) error
 			rec := p.Records[i]
 
 			if err2 := handler(ctx, rec); err2 != nil {
-				err = fmt.Errorf(
-					"topic: %s, partition: %d, offset: %d: %w",
-					rec.Topic,
-					rec.Partition,
-					rec.Offset,
-					err2,
-				)
+				err = NewHandlerError(rec.Topic, rec.Partition, rec.Offset, err2)
 
 				break
 			} else {
@@ -278,7 +273,16 @@ func (c *BasicConsumer) poll(ctx context.Context, handler consumerHandler) error
 
 func (c *BasicConsumer) start(ctx context.Context, handler consumerHandler) (err error) {
 	defer func() {
-		c.log.Errorf("consumer stopping after poll returned error: %v", err)
+		log := c.log
+		var handlerErr *HandlerError
+		if errors.As(err, &handlerErr) {
+			log = log.WithFields(lol.Fields{
+				"topic":     handlerErr.Topic,
+				"partition": handlerErr.Partition,
+				"offset":    handlerErr.Offset,
+			})
+		}
+		log.Errorf("consumer stopping after poll returned error: %v", err)
 	}()
 
 	for {
