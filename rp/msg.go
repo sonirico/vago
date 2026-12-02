@@ -11,5 +11,6 @@ type (
 		Value     []byte
 		Ts        time.Time
 		Partition int32
+		Offset    int64
 	}
 )
