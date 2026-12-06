@@ -37,7 +37,7 @@ This project leverages Go workspaces to provide **isolated dependencies** for ea
 - [🔢 Num](#num) - 14 functions
 - [👉 Ptr](#ptr) - 2 functions
 - [⛓️ Slices](#slices) - 14 functions
-- [🌊 Streams](#streams) - 26 functions
+- [🌊 Streams](#streams) - 29 functions
 - [🔞 Zero](#zero) - 2 functions
 
 ## <a name="cond"></a>🔀 Cond
@@ -3160,6 +3160,7 @@ Package streams provides interfaces and types for reading and writing streams of
 - [Channel](#streams-channel)
 - [Chunk](#streams-chunk)
 - [DB](#streams-db)
+- [Delimited](#streams-delimited)
 - [Filter](#streams-filter)
 - [FilterMap](#streams-filtermap)
 - [Flatten](#streams-flatten)
@@ -3171,6 +3172,7 @@ Package streams provides interfaces and types for reading and writing streams of
 - [Map](#streams-map)
 - [Multicast](#streams-multicast)
 - [NewMemSink](#streams-newmemsink)
+- [Packets](#streams-packets)
 - [Pipe](#streams-pipe)
 - [PipeCSV](#streams-pipecsv)
 - [PipeJSON](#streams-pipejson)
@@ -3179,6 +3181,7 @@ Package streams provides interfaces and types for reading and writing streams of
 - [Reduce](#streams-reduce)
 - [ReduceMap](#streams-reducemap)
 - [ReduceSlice](#streams-reduceslice)
+- [Scan](#streams-scan)
 - [WriteAll](#streams-writeall)
 
 #### streams CSV
@@ -3404,6 +3407,34 @@ func ExampleDB() {
 	// User ID: 1, Name: Alice
 	// User ID: 2, Name: Bob
 	// User ID: 3, Name: Charlie
+}
+```
+
+</details>
+
+
+[⬆️ Back to Top](#table-of-contents)
+
+---
+
+#### streams Delimited
+
+ExampleDelimited reads the chunks a byte separates.
+
+
+<details><summary>Code</summary>
+
+```go
+func ExampleDelimited() {
+	stream := Delimited(strings.NewReader("alpha;beta;gamma"), ';')
+
+	for stream.Next(context.Background()) {
+		fmt.Println(string(stream.Data()))
+	}
+	// Output:
+	// alpha
+	// beta
+	// gamma
 }
 ```
 
@@ -3813,6 +3844,43 @@ func ExampleNewMemSink() {
 
 ---
 
+#### streams Packets
+
+ExamplePackets reads the datagrams a UDP socket receives.
+
+
+<details><summary>Code</summary>
+
+```go
+func ExamplePackets() {
+	receiver, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
+	sender, err := net.Dial("udp", receiver.LocalAddr().String())
+	if err != nil {
+		panic(err)
+	}
+	if _, err := sender.Write([]byte("ping")); err != nil {
+		panic(err)
+	}
+
+	stream := Packets(receiver, 1500)
+	if stream.Next(context.Background()) {
+		fmt.Println(string(stream.Data().Data))
+	}
+	// Output:
+	// ping
+}
+```
+
+</details>
+
+
+[⬆️ Back to Top](#table-of-contents)
+
+---
+
 #### streams Pipe
 
 ExamplePipe demonstrates piping data from one stream to another.
@@ -4113,6 +4181,34 @@ func ExampleReduceSlice() {
 
 	// Output:
 	// Long words: [elephant butterfly bird]
+}
+```
+
+</details>
+
+
+[⬆️ Back to Top](#table-of-contents)
+
+---
+
+#### streams Scan
+
+ExampleScan cuts a reader into tokens with a bufio.SplitFunc.
+
+
+<details><summary>Code</summary>
+
+```go
+func ExampleScan() {
+	stream := Scan(strings.NewReader("GET /users 200"), bufio.ScanWords)
+
+	for stream.Next(context.Background()) {
+		fmt.Println(string(stream.Data()))
+	}
+	// Output:
+	// GET
+	// /users
+	// 200
 }
 ```
 

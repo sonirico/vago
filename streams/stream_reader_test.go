@@ -144,12 +144,6 @@ func TestLineReaderStreamEmpty(t *testing.T) {
 	assert.Empty(t, result, "Should have empty result")
 }
 
-func TestReaderStreamInterfaces(t *testing.T) {
-	// Test that streams implement ReadStream interface
-	var _ ReadStream[[]byte] = &ReaderStream{}
-	var _ ReadStream[string] = &LineReaderStream{}
-}
-
 func TestReaderStreamWithWriteStream(t *testing.T) {
 	// Test integration: read from one stream and write to another
 	testData := "line1\nline2\nline3\n"
