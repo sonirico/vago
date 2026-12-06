@@ -74,7 +74,7 @@ func (r *RedisItem[T]) Get(ctx context.Context) (Config[T], error) {
 	if err != nil {
 		err = errors.Wrap(err, "unable to get")
 
-		r.logger.Errorf("cannot retrieve data from path: %s. Error: %s", r.node, err)
+		r.logger.Error().Msgf("cannot retrieve data from path: %s. Error: %s", r.node, err)
 		return nil, err
 	}
 	r.latestConfig = value
@@ -85,16 +85,16 @@ func (r *RedisItem[T]) Watch(ctx context.Context) {
 	defer r.close()
 
 	for {
-		r.logger.Info("starting redis config watch")
+		r.logger.Info().Msg("starting redis config watch")
 
 		err := r.watch(ctx)
 
 		if err != nil {
-			r.logger.Errorf("watch failed due to %v",
+			r.logger.Error().Msgf("watch failed due to %v",
 				err)
 
 			if errors.Is(err, context.Canceled) {
-				r.logger.Info("context cancelled, terminating watch")
+				r.logger.Info().Msg("context cancelled, terminating watch")
 				return
 			}
 		}
@@ -111,11 +111,11 @@ func (r *RedisItem[T]) watch(ctx context.Context) error {
 	conf, err := r.Get(ctx)
 
 	if err != nil {
-		r.logger.Errorf("cannot send first config to watch channel. Error: %s", err)
+		r.logger.Error().Msgf("cannot send first config to watch channel. Error: %s", err)
 	} else if conf == nil {
-		r.logger.Errorf("no config on path %s.", r.Path())
+		r.logger.Error().Msgf("no config on path %s.", r.Path())
 	} else {
-		r.logger.Info("got initial config from hset")
+		r.logger.Info().Msg("got initial config from hset")
 
 		r.version.Store(-1)
 
@@ -126,14 +126,14 @@ func (r *RedisItem[T]) watch(ctx context.Context) error {
 		}
 	}
 
-	r.logger.Debugf("redis subscribe to %s", r.channel)
+	r.logger.Debug().Msgf("redis subscribe to %s", r.channel)
 
 	subscriber := r.redis.Subscribe(ctx, r.channel)
 
 	defer func(ps *redis.PubSub) {
 		pserr := ps.Close()
 		if pserr != nil {
-			r.logger.Errorf("cannot close redis subscriber due to '%v'", pserr)
+			r.logger.Error().Msgf("cannot close redis subscriber due to '%v'", pserr)
 		}
 	}(subscriber)
 
@@ -152,11 +152,11 @@ func (r *RedisItem[T]) watch(ctx context.Context) error {
 				return errPubSubClosed
 			}
 
-			r.logger.Infof("got config from subscribe, on %s of length %d",
+			r.logger.Info().Msgf("got config from subscribe, on %s of length %d",
 				msg.Channel, len(msg.Payload))
 
 			if _, err = r.handleSub(ctx, []byte(msg.Payload)); err != nil {
-				r.logger.Errorf("unable to handle sub due to '%v', waiting for next payload", err)
+				r.logger.Error().Msgf("unable to handle sub due to '%v', waiting for next payload", err)
 			}
 
 		}
@@ -227,7 +227,7 @@ func (r *RedisItem[T]) put(ctx context.Context, data T) (Config[T], error) {
 		return nil, errors.Wrap(err, "unable to publish")
 	}
 
-	r.logger.Infof("publish on channel %s received by %d",
+	r.logger.Info().Msgf("publish on channel %s received by %d",
 		r.channel, receivedBy)
 
 	return Wrap[T](data), nil
@@ -262,7 +262,7 @@ func NewRedis[T any](
 	return &RedisItem[T]{
 		name:              name,
 		codec:             codec,
-		logger:            logger.WithField("rxconfig", "redis"),
+		logger:            logger.With(lol.Fields{"rxconfig": "redis"}),
 		redis:             redis,
 		changes:           make(chan Change[T]),
 		service:           service,

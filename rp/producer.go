@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/sonirico/vago/lol/v2"
+	"github.com/sonirico/vago/lol"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/sasl/scram"
 	"go.opentelemetry.io/otel/codes"

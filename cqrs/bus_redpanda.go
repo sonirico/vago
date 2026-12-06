@@ -10,7 +10,7 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kgo"
 
-	"github.com/sonirico/vago/lol/v2"
+	"github.com/sonirico/vago/lol"
 	optslib "github.com/sonirico/vago/opts"
 	"github.com/sonirico/vago/rp"
 )

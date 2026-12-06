@@ -6,7 +6,7 @@ require (
 	github.com/go-redis/redis/v8 v8.11.5
 	github.com/mailru/easyjson v0.9.1
 	github.com/sonirico/vago v0.9.0
-	github.com/sonirico/vago/lol v0.0.0-20251207192038-45d83c821566
+	github.com/sonirico/vago/lol v0.2.0
 )
 
 require (

@@ -6,7 +6,7 @@ import (
 
 	rs "github.com/rs/zerolog"
 
-	lol "github.com/sonirico/vago/lol/v2"
+	lol "github.com/sonirico/vago/lol"
 )
 
 // TraceHook builds the hook WithTrace installs for one context.

@@ -6,7 +6,7 @@ require (
 	github.com/prometheus/client_golang v1.24.1
 	github.com/prometheus/client_model v0.6.3
 	github.com/sonirico/vago v0.12.0
-	github.com/sonirico/vago/lol/v2 v2.0.0
+	github.com/sonirico/vago/lol v0.2.0
 	github.com/stretchr/testify v1.12.1
 	github.com/twmb/franz-go v1.21.6
 	github.com/twmb/franz-go/pkg/kadm v1.18.0
@@ -36,4 +36,4 @@ require (
 
 replace github.com/sonirico/vago => ../
 
-replace github.com/sonirico/vago/lol/v2 => ../lol/v2
+replace github.com/sonirico/vago/lol => ../lol

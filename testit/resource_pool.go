@@ -2,6 +2,7 @@ package testit
 
 import (
 	"fmt"
+	"github.com/sonirico/vago/lol"
 	"time"
 
 	"github.com/ory/dockertest/v3"
@@ -15,7 +16,7 @@ type Pool struct {
 	pool       *dockertest.Pool
 	resource   []*dockertest.Resource
 	network    *docker.Network
-	log        Logger
+	log        lol.Logger
 }
 
 type (
@@ -36,7 +37,7 @@ type Resource struct {
 	Persist bool
 }
 
-func NewPool(dockerhost string, log Logger) (res *Pool, err error) {
+func NewPool(dockerhost string, log lol.Logger) (res *Pool, err error) {
 	// uses a sensible default on windows (tcp/http) and linux/osx (socket)
 	pool, err := dockertest.NewPool("")
 	if err != nil {
@@ -72,24 +73,24 @@ func NewPool(dockerhost string, log Logger) (res *Pool, err error) {
 }
 
 func (s *Pool) Down() {
-	s.log.Info("resource down")
+	s.log.Info().Msg("resource down")
 
 	for _, resource := range s.resource {
 		if resource == nil {
 			continue
 		}
 
-		s.log.Infof("stopping resource: %s", resource.Container.Name)
+		s.log.Info().Msgf("stopping resource: %s", resource.Container.Name)
 
 		// You can't defer this because os.Exit doesn't care for defer
 		if err := s.pool.Purge(resource); err != nil {
-			s.log.Errorf("could not purge resource: %s", err)
+			s.log.Error().Msgf("could not purge resource: %s", err)
 		}
 	}
 
 	networks, err := s.pool.Client.ListNetworks()
 	if err != nil {
-		s.log.Errorf("could not list networks: %s", err)
+		s.log.Error().Msgf("could not list networks: %s", err)
 		return
 	}
 
@@ -100,11 +101,11 @@ func (s *Pool) Down() {
 		}
 	}
 
-	s.log.Infof("networks to delete: %v", toDelete)
+	s.log.Info().Msgf("networks to delete: %v", toDelete)
 
 	for _, network := range toDelete {
 		if err := s.pool.Client.RemoveNetwork(network.ID); err != nil {
-			s.log.Errorf("could not remove %s network: %s", network.Name, err)
+			s.log.Error().Msgf("could not remove %s network: %s", network.Name, err)
 		}
 	}
 }
@@ -141,7 +142,7 @@ func (s *Pool) run(
 
 	if !persist {
 		if err := resource.Expire(uint(s.exp.Seconds())); err != nil {
-			s.log.Errorf("could not set resource expiry: %s", err)
+			s.log.Error().Msgf("could not set resource expiry: %s", err)
 		}
 	}
 	s.resource = append(s.resource, resource)
@@ -163,7 +164,7 @@ func (p *Pool) RunResource(res *Resource) error {
 	res.SetEnvFunc(p.dockerhost, dtResource)
 
 	if err := res.MigrateFunc(p.dockerhost, dtResource); err != nil {
-		p.log.Infof("error migrating resource: %s", options.Repository)
+		p.log.Info().Msgf("error migrating resource: %s", options.Repository)
 		p.Down()
 
 		return fmt.Errorf("%w: error initializing resource: %s", err, options.Repository)

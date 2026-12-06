@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	lol "github.com/sonirico/vago/lol/v2"
+	lol "github.com/sonirico/vago/lol"
 )
 
 // afterMsg is what an event does once written: nothing, exit, or panic.

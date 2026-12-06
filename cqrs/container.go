@@ -19,7 +19,7 @@ import (
 	"github.com/sonirico/vago/zero"
 
 	maps "github.com/sonirico/stadio/ds/map"
-	"github.com/sonirico/vago/lol/v2"
+	"github.com/sonirico/vago/lol"
 	"github.com/sonirico/vago/rp"
 )
 

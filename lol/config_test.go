@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	lol "github.com/sonirico/vago/lol/v2"
+	lol "github.com/sonirico/vago/lol"
 )
 
 func TestNewConfig(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sonirico/vago/lol/v2"
+	"github.com/sonirico/vago/lol"
 	"github.com/sonirico/vago/ptr"
 	"github.com/sonirico/vago/rp"
 	"github.com/stretchr/testify/assert"

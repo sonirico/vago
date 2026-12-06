@@ -1,11 +1,11 @@
-module github.com/sonirico/vago/lol/v2/zerolog/apm
+module github.com/sonirico/vago/lol/zerolog/apm
 
 go 1.25.0
 
 require (
 	github.com/rs/zerolog v1.34.0
-	github.com/sonirico/vago/lol/v2 v2.0.0
-	github.com/sonirico/vago/lol/v2/zerolog v0.1.0
+	github.com/sonirico/vago/lol v0.2.0
+	github.com/sonirico/vago/lol/zerolog v0.1.0
 	github.com/stretchr/testify v1.12.1
 	go.elastic.co/apm/module/apmzerolog/v2 v2.7.2
 	go.elastic.co/apm/v2 v2.7.2
@@ -27,6 +27,6 @@ require (
 	howett.net/plist v0.0.0-20181124034731-591f970eefbb // indirect
 )
 
-replace github.com/sonirico/vago/lol/v2 => ../../
+replace github.com/sonirico/vago/lol => ../../
 
-replace github.com/sonirico/vago/lol/v2/zerolog => ../
+replace github.com/sonirico/vago/lol/zerolog => ../

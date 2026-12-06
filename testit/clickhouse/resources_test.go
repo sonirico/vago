@@ -14,11 +14,11 @@ func TestClickhouse(t *testing.T) {
 	const chMigrationsPath = "file://../../../migrations/clickhouse/"
 
 	host := testit.NewDockerResourcesPool(
-		lol.ZeroTestLogger,
+		lol.NewNoopLogger(),
 		os.Getenv("DOCKER_HOSTNAME"),
 		NewClickhouseResource(
 			chMigrationsPath,
-			lol.ZeroTestLogger,
+			lol.NewNoopLogger(),
 			func(dockerhost string, resource *dockertest.Resource) {}, // TODO
 		),
 	)

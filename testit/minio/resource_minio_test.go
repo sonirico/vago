@@ -3,6 +3,7 @@ package minio_test
 import (
 	"context"
 	"fmt"
+	"github.com/sonirico/vago/lol"
 	"net/http"
 	"os"
 	"testing"
@@ -33,7 +34,7 @@ func TestMinioRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 
 	pool := testit.NewDockerResourcesPool(
-		testit.NewNoopLogger(),
+		lol.NewNoopLogger(),
 		os.Getenv("DOCKER_HOSTNAME"),
 		res,
 	)

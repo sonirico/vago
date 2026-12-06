@@ -31,7 +31,7 @@ func Open(log lol.Logger, dsn string, pool PoolConfig) (*sql.DB, error) {
 	if err = conn.Ping(); err != nil {
 		return nil, errors.Join(fmt.Errorf("failed to ping database: %w", err), conn.Close())
 	}
-	log.Debug("mysql connected")
+	log.Debug().Msg("mysql connected")
 
 	return conn, nil
 }

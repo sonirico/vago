@@ -45,7 +45,7 @@
 //	)
 //
 //	// Setup a logger and a database handler (e.g., pgx)
-//	logger := lol.NewLogger()
+//	logger := zerolog.New(lol.NewConfig()) // github.com/sonirico/vago/lol/zerolog
 //	handler, _ := postgres.OpenPgx(logger, "postgres://user:pass@localhost/db")
 //	executor := db.NewExecutor(handler)
 //

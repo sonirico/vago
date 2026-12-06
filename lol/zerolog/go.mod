@@ -1,10 +1,10 @@
-module github.com/sonirico/vago/lol/v2/zerolog
+module github.com/sonirico/vago/lol/zerolog
 
 go 1.25.0
 
 require (
 	github.com/rs/zerolog v1.34.0
-	github.com/sonirico/vago/lol/v2 v2.0.0
+	github.com/sonirico/vago/lol v0.2.0
 	github.com/stretchr/testify v1.12.1
 )
 
@@ -15,4 +15,4 @@ require (
 	golang.org/x/sys v0.12.0 // indirect
 )
 
-replace github.com/sonirico/vago/lol/v2 => ../
+replace github.com/sonirico/vago/lol => ../

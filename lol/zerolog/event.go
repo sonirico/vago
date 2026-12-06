@@ -5,7 +5,7 @@ import (
 
 	rs "github.com/rs/zerolog"
 
-	lol "github.com/sonirico/vago/lol/v2"
+	lol "github.com/sonirico/vago/lol"
 )
 
 // event wraps one *rs.Event. It is a single pointer, so storing it in a

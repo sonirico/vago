@@ -23,7 +23,7 @@ func TestOpen(t *testing.T) {
 		uri := "file:" + filepath.Join(t.TempDir(), "app.db") + "?_pragma=foreign_keys(1)"
 
 		// Act
-		sdb, err := Open(lol.ZeroTestLogger, uri)
+		sdb, err := Open(lol.NewNoopLogger(), uri)
 
 		// Assert
 		require.NoError(t, err)
@@ -40,7 +40,7 @@ func TestOpen(t *testing.T) {
 		uri := filepath.Join(t.TempDir(), "missing", "app.db")
 
 		// Act
-		sdb, err := Open(lol.ZeroTestLogger, uri)
+		sdb, err := Open(lol.NewNoopLogger(), uri)
 
 		// Assert
 		require.Error(t, err)
@@ -120,7 +120,7 @@ func TestOpen(t *testing.T) {
 
 func newTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	sdb, err := Open(lol.ZeroTestLogger, filepath.Join(t.TempDir(), "app.db"))
+	sdb, err := Open(lol.NewNoopLogger(), filepath.Join(t.TempDir(), "app.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, sdb.Close()) })
 	return sdb

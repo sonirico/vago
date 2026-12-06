@@ -27,7 +27,7 @@ type ClickhouseHttp struct {
 func NewClickHouseHttp(log lol.Logger, addr string, clientHttp *http.Client) *ClickhouseHttp {
 	u, err := url.Parse(addr)
 	if err != nil {
-		log.Fatalf("failed to parse url for ch http %q: %v", addr, err)
+		panic(fmt.Sprintf("failed to parse url for ch http %q: %v", addr, err))
 	}
 
 	cli := &ClickhouseHttp{
@@ -41,7 +41,7 @@ func NewClickHouseHttp(log lol.Logger, addr string, clientHttp *http.Client) *Cl
 
 // Query executes a SQL query against ClickHouse over HTTP and returns the response body as an io.ReadCloser.
 func (r *ClickhouseHttp) Query(ctx context.Context, query string) (res io.ReadCloser, err error) {
-	r.log.Debugln(query)
+	r.log.Debug().Msg(query)
 
 	bodyReader := strings.NewReader(query)
 

@@ -11,7 +11,7 @@ import (
 
 	rs "github.com/rs/zerolog"
 
-	lol "github.com/sonirico/vago/lol/v2"
+	lol "github.com/sonirico/vago/lol"
 )
 
 type logger struct {

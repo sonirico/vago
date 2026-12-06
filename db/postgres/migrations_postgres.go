@@ -20,7 +20,7 @@ func LaunchPostgresql(cfg db.MigrationsConfig, action string, logger lol.Logger)
 		return err
 	}
 
-	log := logger.WithField("database", "postgresql")
+	log := logger.With(lol.Fields{"database": "postgresql"})
 
 	managementUrl, err := url.Parse(cfg.Url)
 	if err != nil {
@@ -39,7 +39,7 @@ func LaunchPostgresql(cfg db.MigrationsConfig, action string, logger lol.Logger)
 
 	defer func() { _ = writeWithoutDb.Close() }()
 
-	log.Infoln("Connected to postgres")
+	log.Info().Msg("Connected to postgres")
 
 	if res, err := writeWithoutDb.Query(fmt.Sprintf(`SELECT FROM pg_database WHERE datname = '%s'`, databaseName)); err != nil {
 		return fmt.Errorf(
@@ -61,7 +61,7 @@ func LaunchPostgresql(cfg db.MigrationsConfig, action string, logger lol.Logger)
 
 	defer func() { _ = write.Close() }()
 
-	log.Infoln("Connected to database: ", databaseName)
+	log.Info().Msgf("Connected to database: %v", databaseName)
 
 	// run migrations
 	driver, err := migratepostgres.WithInstance(write, &migratepostgres.Config{})
@@ -88,7 +88,7 @@ func LaunchPostgresql(cfg db.MigrationsConfig, action string, logger lol.Logger)
 
 	if err != nil {
 		if errors.Is(err, migrate.ErrNoChange) {
-			log.Warnln("No changes to apply")
+			log.Warn().Msg("No changes to apply")
 		} else {
 			return fmt.Errorf("migrate action failed: %w", err)
 		}

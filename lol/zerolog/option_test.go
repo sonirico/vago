@@ -9,8 +9,8 @@ import (
 	rs "github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 
-	lol "github.com/sonirico/vago/lol/v2"
-	"github.com/sonirico/vago/lol/v2/zerolog"
+	lol "github.com/sonirico/vago/lol"
+	"github.com/sonirico/vago/lol/zerolog"
 )
 
 type ctxKey struct{}

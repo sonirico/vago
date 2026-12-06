@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/sonirico/vago/lol/v2"
+	"github.com/sonirico/vago/lol"
 )
 
 type (

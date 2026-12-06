@@ -12,7 +12,7 @@ import (
 func TestRedis(t *testing.T) {
 	t.Skip()
 	host := testit.NewDockerResourcesPool(
-		lol.ZeroTestLogger,
+		lol.NewNoopLogger(),
 		os.Getenv("DOCKER_HOSTNAME"),
 		NewRedisResource(func(dockerhost string, resource *dockertest.Resource) {
 		}),

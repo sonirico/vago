@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	lol "github.com/sonirico/vago/lol/v2"
-	"github.com/sonirico/vago/lol/v2/slog"
+	lol "github.com/sonirico/vago/lol"
+	"github.com/sonirico/vago/lol/slog"
 )
 
 type testFixture struct {

@@ -66,7 +66,7 @@ func WithChSetEnvFunc(fn testit.SetEnvFunc) ClickhouseResourceOpt {
 func NewClickhouseResourceWithOpts(options ...ClickhouseResourceOpt) *testit.Resource {
 	cfg := ClickhouseResourceConfig{
 		Tag:    "24.12-alpine",
-		Logger: lol.ZeroDiscardLogger,
+		Logger: lol.NewNoopLogger(),
 		SetEnvFunc: func(dockerhost string, resource *dockertest.Resource) {
 		},
 	}
@@ -124,7 +124,7 @@ func NewClickhouseResourceWithOpts(options ...ClickhouseResourceOpt) *testit.Res
 				return nil // Skip migrations if not configured
 			}
 
-			log := cfg.Logger.WithField("database", "clickhouse")
+			log := cfg.Logger.With(lol.Fields{"database": "clickhouse"})
 			url := fmt.Sprintf("tcp://%s:%s", dockerhost, resource.GetPort("9000/tcp"))
 
 			migCfg := db.MigrationsConfig{

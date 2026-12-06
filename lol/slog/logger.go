@@ -7,7 +7,7 @@ import (
 	"context"
 	"log/slog"
 
-	lol "github.com/sonirico/vago/lol/v2"
+	lol "github.com/sonirico/vago/lol"
 )
 
 type logger struct {

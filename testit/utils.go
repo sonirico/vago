@@ -1,6 +1,7 @@
 package testit
 
 import (
+	"github.com/sonirico/vago/lol"
 	"os"
 	"testing"
 
@@ -9,14 +10,14 @@ import (
 
 func RunSafe(
 	m *testing.M,
-	log Logger,
+	log lol.Logger,
 	pool *DockerResourcesPool,
 ) {
 	var v int
 
 	defer func() {
 		if err := recover(); err != nil {
-			log.Errorf("panic: %v", err)
+			log.Error().Msgf("panic: %v", err)
 		}
 
 		snaps.Clean(m)

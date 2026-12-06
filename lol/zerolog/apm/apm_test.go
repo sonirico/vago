@@ -10,9 +10,9 @@ import (
 	apmv2 "go.elastic.co/apm/v2"
 	"go.elastic.co/apm/v2/apmtest"
 
-	lol "github.com/sonirico/vago/lol/v2"
-	"github.com/sonirico/vago/lol/v2/zerolog"
-	"github.com/sonirico/vago/lol/v2/zerolog/apm"
+	lol "github.com/sonirico/vago/lol"
+	"github.com/sonirico/vago/lol/zerolog"
+	"github.com/sonirico/vago/lol/zerolog/apm"
 )
 
 func TestOptions(t *testing.T) {

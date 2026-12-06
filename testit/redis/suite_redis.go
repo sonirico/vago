@@ -22,19 +22,19 @@ type RedisTestSuite struct {
 
 func (s *RedisTestSuite) Setup() {
 	s.pool = testit.NewDockerResourcesPool(
-		lol.ZeroTestLogger,
+		lol.NewNoopLogger(),
 		os.Getenv("DOCKER_HOSTNAME"),
 		NewRedisResource(s.SetEnvFunc),
 	)
 	if err := s.pool.Up(); err != nil {
-		log.Panicln("cannot run docker", err)
+		log.Panic("cannot run docker", err)
 	}
 
 	ctx := context.Background()
 
 	client, err := dbredis.OpenRedis(ctx, s.Config)
 	if err != nil {
-		log.Panicln("cannot connect to redis", err)
+		log.Panic("cannot connect to redis", err)
 	}
 
 	s.DB = client

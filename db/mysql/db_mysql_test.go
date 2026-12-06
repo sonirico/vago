@@ -18,7 +18,7 @@ func TestOpen(t *testing.T) {
 		t.Parallel()
 
 		// Act
-		conn, err := Open(lol.ZeroTestLogger, "not a dsn", PoolConfig{MaxConns: 1})
+		conn, err := Open(lol.NewNoopLogger(), "not a dsn", PoolConfig{MaxConns: 1})
 
 		// Assert
 		require.ErrorContains(t, err, "open mysql")
@@ -32,7 +32,7 @@ func TestOpen(t *testing.T) {
 		dsn := FormatDSN(DSNConfig{Addr: "127.0.0.1:1"})
 
 		// Act
-		conn, err := Open(lol.ZeroTestLogger, dsn, PoolConfig{MaxConns: 1})
+		conn, err := Open(lol.NewNoopLogger(), dsn, PoolConfig{MaxConns: 1})
 
 		// Assert
 		require.ErrorContains(t, err, "failed to ping database")

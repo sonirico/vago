@@ -2,17 +2,18 @@ package testit
 
 import (
 	"fmt"
+	"github.com/sonirico/vago/lol"
 	"log"
 )
 
 type DockerResourcesPool struct {
 	pool      *Pool
 	resources []*Resource
-	logger    Logger
+	logger    lol.Logger
 }
 
 func NewDockerResourcesPool(
-	logger Logger,
+	logger lol.Logger,
 	dockerhost string,
 	res ...*Resource,
 ) *DockerResourcesPool {

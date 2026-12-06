@@ -22,7 +22,7 @@ func OpenClickhouse(url string, log lol.Logger) (*sql.DB, error) {
 	if err = conn.Ping(); err != nil {
 		return nil, fmt.Errorf("failed to ping clickhouse database: %w", err)
 	} else {
-		log.Debug("clickhouse connected")
+		log.Debug().Msg("clickhouse connected")
 	}
 
 	return conn, nil
@@ -40,7 +40,7 @@ func OpenCH(url string, log lol.Logger) (db.Handler, error) {
 	if err = conn.Ping(); err != nil {
 		return nil, fmt.Errorf("failed to ping clickhouse database: %w", err)
 	} else {
-		log.Debug("clickhouse connected")
+		log.Debug().Msg("clickhouse connected")
 	}
 
 	return db.NewDatabaseSqlHandler(conn), nil

@@ -26,7 +26,7 @@ func Open(log lol.Logger, uri string) (*sql.DB, error) {
 	if err = db.Ping(); err != nil {
 		return nil, fmt.Errorf("failed to ping database: %w", err)
 	}
-	log.Debug("sqlite connected")
+	log.Debug().Msg("sqlite connected")
 
 	return db, nil
 }

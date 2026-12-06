@@ -17,7 +17,7 @@ func LaunchClickhouse(cfg db.MigrationsConfig, action string, logger lol.Logger)
 		return err
 	}
 
-	log := logger.WithField("database", "clickhouse")
+	log := logger.With(lol.Fields{"database": "clickhouse"})
 	conn, err := OpenClickhouse(cfg.Url, log)
 
 	if err != nil {
@@ -50,7 +50,7 @@ func LaunchClickhouse(cfg db.MigrationsConfig, action string, logger lol.Logger)
 
 	if err != nil {
 		if errors.Is(err, migrate.ErrNoChange) {
-			log.Warnln("No changes to apply")
+			log.Warn().Msg("No changes to apply")
 		} else {
 			return fmt.Errorf("migrate action failed: %w", err)
 		}

@@ -38,21 +38,21 @@ func OpenPgxConn(log lol.Logger, uri string, apm bool) (*pgx.Conn, error) {
 	// Parse the URI into a pgx pool configuration.
 	conn, err := pgx.Connect(ctx, uri)
 	if err != nil {
-		log.Error("Failed to parse pgx config", err)
+		log.Error().Err(err).Msg("Failed to parse pgx config")
 		return nil, fmt.Errorf("failed to parse pgx config: %w", err)
 	}
 
 	if apm {
 		apmpgx.Instrument(conn.Config())
-		log.Debug("APM instrumentation enabled for pgx connections")
+		log.Debug().Msg("APM instrumentation enabled for pgx connections")
 	}
 
 	if err = conn.Ping(ctx); err != nil {
-		log.Error("Failed to ping PostgreSQL", err)
+		log.Error().Err(err).Msg("Failed to ping PostgreSQL")
 		return nil, fmt.Errorf("failed to ping pgx: %w", err)
 	}
 
-	log.Info("Successfully connected to PostgreSQL")
+	log.Info().Msg("Successfully connected to PostgreSQL")
 
 	return conn, nil
 }
@@ -71,18 +71,18 @@ func OpenPgxPool(log lol.Logger, uri string, apm bool) (*pgxpool.Pool, error) {
 	// Parse the URI into a pgx pool configuration.
 	poolConfig, err := pgxpool.ParseConfig(uri)
 	if err != nil {
-		log.Error("Failed to parse pgx pool config", err)
+		log.Error().Err(err).Msg("Failed to parse pgx pool config")
 		return nil, fmt.Errorf("failed to parse pgx pool config: %w", err)
 	}
 
 	if apm {
 		apmpgx.Instrument(poolConfig.ConnConfig)
-		log.Debug("APM instrumentation enabled for pgx connections")
+		log.Debug().Msg("APM instrumentation enabled for pgx connections")
 	}
 
 	beforeConnect := poolConfig.BeforeConnect
 	poolConfig.BeforeConnect = func(ctx context.Context, config *pgx.ConnConfig) error {
-		log.Debugf("before.connect called for %s@%s:%d/%s",
+		log.Debug().Msgf("before.connect called for %s@%s:%d/%s",
 			config.Config.User, config.Config.Host, config.Config.Port, config.Config.Database)
 
 		if beforeConnect != nil {
@@ -94,7 +94,7 @@ func OpenPgxPool(log lol.Logger, uri string, apm bool) (*pgxpool.Pool, error) {
 
 	afterConnect := poolConfig.AfterConnect
 	poolConfig.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
-		log.Debugf("after.connect called, pid=%d", conn.PgConn().PID())
+		log.Debug().Msgf("after.connect called, pid=%d", conn.PgConn().PID())
 
 		if afterConnect != nil {
 			return afterConnect(ctx, conn)
@@ -105,7 +105,7 @@ func OpenPgxPool(log lol.Logger, uri string, apm bool) (*pgxpool.Pool, error) {
 
 	beforeAcquire := poolConfig.BeforeAcquire
 	poolConfig.BeforeAcquire = func(ctx context.Context, conn *pgx.Conn) bool {
-		log.Debugf("before.acquire called, pid=%d", conn.PgConn().PID())
+		log.Debug().Msgf("before.acquire called, pid=%d", conn.PgConn().PID())
 
 		if beforeAcquire != nil {
 			return beforeAcquire(ctx, conn)
@@ -116,7 +116,7 @@ func OpenPgxPool(log lol.Logger, uri string, apm bool) (*pgxpool.Pool, error) {
 
 	afterRelease := poolConfig.AfterRelease
 	poolConfig.AfterRelease = func(conn *pgx.Conn) bool {
-		log.Debugf("after.release called, pid=%d", conn.PgConn().PID())
+		log.Debug().Msgf("after.release called, pid=%d", conn.PgConn().PID())
 
 		if afterRelease != nil {
 			return afterRelease(conn)
@@ -127,16 +127,16 @@ func OpenPgxPool(log lol.Logger, uri string, apm bool) (*pgxpool.Pool, error) {
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
-		log.Error("Failed to create pgx pool", err)
+		log.Error().Err(err).Msg("Failed to create pgx pool")
 		return nil, fmt.Errorf("failed to create pgx pool: %w", err)
 	}
 
 	if err = pool.Ping(ctx); err != nil {
-		log.Error("failed to ping postgresql", err)
+		log.Error().Err(err).Msg("failed to ping postgresql")
 		return nil, fmt.Errorf("failed to ping pgx pool: %w", err)
 	}
 
-	log.Info("successfully connected to postgresql using pgx driver")
+	log.Info().Msg("successfully connected to postgresql using pgx driver")
 
 	return pool, nil
 }

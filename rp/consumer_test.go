@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/sonirico/vago/lol/v2"
+	"github.com/sonirico/vago/lol"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

@@ -7,7 +7,7 @@ import (
 	rs "github.com/rs/zerolog"
 	"go.elastic.co/apm/module/apmzerolog/v2"
 
-	"github.com/sonirico/vago/lol/v2/zerolog"
+	"github.com/sonirico/vago/lol/zerolog"
 )
 
 // Options returns what zerolog.New needs to report to APM. It also sets
