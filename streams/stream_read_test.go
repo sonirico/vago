@@ -3,6 +3,8 @@ package streams
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -74,6 +76,34 @@ func TestRead(t *testing.T) {
 			require.Equal(t, tc.wantCalls, f.calls)
 		})
 	}
+
+	t.Run("io.EOF from next ends the stream without an error", func(t *testing.T) {
+		t.Parallel()
+		// Arrange
+		f := &fakeRead{items: []int{1, 2}, err: fmt.Errorf("read: %w", io.EOF)}
+		stream := Read(f.next)
+
+		// Act
+		items := Collect(t.Context(), stream)
+
+		// Assert
+		require.Equal(t, []int{1, 2}, items)
+		require.NoError(t, stream.Err())
+	})
+
+	t.Run("io.EOF from next is the error of the stream with WithReadEOFError", func(t *testing.T) {
+		t.Parallel()
+		// Arrange
+		f := &fakeRead{items: []int{1, 2}, err: io.EOF}
+		stream := Read(f.next, WithReadEOFError())
+
+		// Act
+		items := Collect(t.Context(), stream)
+
+		// Assert
+		require.Equal(t, []int{1, 2}, items)
+		require.ErrorIs(t, stream.Err(), io.EOF)
+	})
 
 	t.Run("a further Next after an error does not call next", func(t *testing.T) {
 		t.Parallel()
