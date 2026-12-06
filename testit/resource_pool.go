@@ -1,6 +1,7 @@
 package testit
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"github.com/sonirico/vago/lol"
@@ -11,6 +12,10 @@ import (
 
 	"github.com/ory/dockertest/v3/docker"
 )
+
+// networkPrefix starts the name of the docker network of every pool. Each pool
+// adds a suffix of its own, so pools of several processes run at the same time.
+const networkPrefix = "integration_test_network_"
 
 type Pool struct {
 	dockerhost string
@@ -59,7 +64,7 @@ func NewPool(dockerhost string, log lol.Logger) (res *Pool, err error) {
 
 	network, err := pool.Client.CreateNetwork(docker.CreateNetworkOptions{
 		Labels: map[string]string{"it_test": "true"},
-		Name:   "integration_test_network",
+		Name:   networkPrefix + strings.ToLower(rand.Text()),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("could not create a docker network: %w", err)
@@ -96,25 +101,8 @@ func (s *Pool) Down() {
 		}
 	}
 
-	networks, err := s.pool.Client.ListNetworks()
-	if err != nil {
-		s.log.Error().Msgf("could not list networks: %s", err)
-		return
-	}
-
-	toDelete := make([]docker.Network, 0, len(networks))
-	for _, network := range networks {
-		if network.Labels["it_test"] == "true" {
-			toDelete = append(toDelete, network)
-		}
-	}
-
-	s.log.Info().Msgf("networks to delete: %v", toDelete)
-
-	for _, network := range toDelete {
-		if err := s.pool.Client.RemoveNetwork(network.ID); err != nil {
-			s.log.Error().Msgf("could not remove %s network: %s", network.Name, err)
-		}
+	if err := s.pool.Client.RemoveNetwork(s.network.ID); err != nil {
+		s.log.Error().Msgf("could not remove %s network: %s", s.network.Name, err)
 	}
 }
 
