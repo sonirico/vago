@@ -208,61 +208,67 @@ func ExampleOrDefault() {
 
 ## <a name="db"></a>🗃️ Db
 
-Package db provides a unified set of abstractions, interfaces, and utilities for database access,
-transaction management, migrations, and efficient bulk operations across multiple backends.
+Package db provides the backend-agnostic contract, transaction management,
+and efficient bulk operations shared by every database backend this
+module supports. It has no database driver dependency: connecting to an
+actual backend is the job of the sibling backend modules below.
 
 Features:
-  - Backend-agnostic interfaces for SQL (Postgres, SQLite, ClickHouse), MongoDB, and Redis.
+  - Backend-agnostic interfaces (Handler, Querier, Tx, Stmt, Result, Rows, Row).
   - Context and transaction management with hooks for after-commit actions.
   - Executor interfaces for read-only, read-write, and transactional operations.
   - Bulk DML helpers: efficient bulk insert, update, and upsert with conflict handling.
-  - Migration helpers for Postgres, SQLite and ClickHouse using golang-migrate.
+  - Migration primitives (Action, MigrationsConfig, ValidateMigrationAction) shared by
+    the backend-specific migration runners.
   - Type utilities for nullable JSON, array types, and custom scanning.
   - Common error types and helpers for consistent error handling.
   - Query helpers for generic, type-safe data access patterns.
 
 Main Interfaces:
-  - Handler, Querier, Tx, Result, Rows, Row: Abstract over database drivers.
+  - Handler, Querier, Tx, Stmt, Result, Rows, Row: Abstract over database drivers.
   - Context: Extends context.Context with database query and transaction hooks.
   - Executor, ExecutorRO, ExecutorRW: Transactional execution patterns.
-  - Bulkable, BulkableRanger: Bulk DML abstractions.
+  - Bulkable, BulkableRanger, Upsertable, UpsertableRanger: Bulk DML abstractions.
+  - Statement: a SQL query with its bound args, as returned by the bulk statement builders.
 
-Backend Adapters:
-  - db_pgx.go: Postgres (pgx) support
-  - db_clickhouse.go: ClickHouse support
-  - db_sqlite.go: SQLite support (modernc.org/sqlite, pure Go)
-  - db_mongo.go: MongoDB support
-  - db_redis.go: Redis support
+Backend Modules:
+  - github.com/sonirico/vago/db/postgres: Postgres (pgx and database/sql) support and migrations
+  - github.com/sonirico/vago/db/clickhouse: ClickHouse support, including its HTTP client and migrations
+  - github.com/sonirico/vago/db/sqlite: SQLite (modernc.org/sqlite, pure Go) support and migrations
+  - github.com/sonirico/vago/db/mysql: MySQL support, including DSN formatting, query builders and bulk insert
+  - github.com/sonirico/vago/db/mongo: MongoDB support
+  - github.com/sonirico/vago/db/redis: Redis support
 
 Utilities:
   - utils_bulk_insert.go, utils_bulk_update.go, utils_bulk_upsert.go: Bulk DML
   - utils_in_clause.go, utils_order_clause.go, utils_query.go: Query helpers
   - types.go: NullJSON, NullJSONArray, and more
-  - errors.go: Common error values and helpers
-  - migrate.go, migrations_postgres.go, migrations_sqlite.go, migrations_clickhouse.go: Migration helpers
+  - errors.go: Common error values and helpers, including IsConnectionError
+  - migrate.go: Migration primitives shared by the backend-specific migration runners
 
 Example:
 
 	import (
 	    "github.com/sonirico/vago/db"
+	    "github.com/sonirico/vago/db/postgres"
 	    "github.com/sonirico/vago/lol"
 	)
 
-	// Setup a logger and a database handler (e.g., pgx)
+	Setup a logger and a database handler (e.g., pgx)
 	logger := lol.NewLogger()
-	handler, _ := db.OpenPgxConn(logger, "postgres://user:pass@localhost/db", false)
-	executor := db.NewExecutor(logger, handler)
+	handler, _ := postgres.OpenPgx(logger, "postgres://user:pass@localhost/db")
+	executor := db.NewExecutor(handler)
 
-	// Run a transactional operation: either all operations succeed, or none are applied
-	err := executor.DoWithTx(ctx, func(ctx db.Context) error {
-	    // Multiple DB operations in a transaction
+	Run a transactional operation: either all operations succeed, or none are applied
+	err := executor.DoTx(ctx, func(ctx db.Context) error {
+	    Multiple DB operations in a transaction
 	    if _, err := ctx.Querier().ExecContext(ctx, "INSERT INTO users (name) VALUES ($1)", "alice"); err != nil {
 	        return err
 	    }
 	    if _, err := ctx.Querier().ExecContext(ctx, "INSERT INTO accounts (user) VALUES ($1)", "alice"); err != nil {
 	        return err
 	    }
-	    // If any error is returned, all changes are rolled back
+	    If any error is returned, all changes are rolled back
 	    return nil
 	})
 
@@ -295,9 +301,9 @@ func ExampleBulkInsertSQL() {
 			RowVal:  []any{2, "bar", 200},
 		},
 	})
-	query, args, _ := BulkInsertSQL(rows, "my_table")
-	fmt.Println("SQL:", normalizeSQL(query))
-	fmt.Println("ARGS:", args)
+	stmt, _ := BulkInsertSQL(rows, "my_table")
+	fmt.Println("SQL:", normalizeSQL(stmt.Query))
+	fmt.Println("ARGS:", stmt.Args)
 	// Output:
 	// SQL: INSERT INTO my_table (id,name,value) VALUES ($1,$2,$3),($4,$5,$6)
 	// ARGS: [1 foo 100 2 bar 200]
@@ -332,9 +338,9 @@ func ExampleBulkUpdateSQL() {
 			vals: []any{2, "baz", 200, "qux"},
 		},
 	}
-	query, args, _ := BulkUpdateSQL(rows, "my_table")
-	fmt.Println("SQL:", normalizeSQL(query))
-	fmt.Println("ARGS:", args)
+	stmt, _ := BulkUpdateSQL(rows, "my_table")
+	fmt.Println("SQL:", normalizeSQL(stmt.Query))
+	fmt.Println("ARGS:", stmt.Args)
 	// Output:
 	// SQL: UPDATE my_table SET value = bulk_update_tmp.value::int,name = bulk_update_tmp.name::text FROM (VALUES ($1::int, $2::int, $3::text), ($4::int, $5::int, $6::text)) as bulk_update_tmp(id, value, name) WHERE my_table.id::int = bulk_update_tmp.id::int
 	// ARGS: [1 foo 100 bar 2 baz 200 qux]
@@ -357,7 +363,7 @@ Example for BulkUpsertSQL with update on conflict clause
 
 ```go
 func ExampleBulkUpsertSQL() {
-	rows := BulkRanger[Bulkable]([]Bulkable{
+	rows := UpsertRanger[Upsertable]([]Upsertable{
 		&mockBulkable{
 			PKVal:         []string{"id"},
 			UniqueKeysVal: []string{"unique_key"},
@@ -367,16 +373,16 @@ func ExampleBulkUpsertSQL() {
 		},
 	})
 	onConflictUpdate := false
-	query, args, _ := BulkUpsertSQL(rows, "my_table", onConflictUpdate)
-	fmt.Println("SQL:", normalizeSQL(query))
-	fmt.Println("ARGS:", args)
+	stmt, _ := BulkUpsertSQL(rows, "my_table", onConflictUpdate)
+	fmt.Println("SQL:", normalizeSQL(stmt.Query))
+	fmt.Println("ARGS:", stmt.Args)
 
 	fmt.Println("--")
 
 	onConflictUpdate = true
-	query, args, _ = BulkUpsertSQL(rows, "my_table", onConflictUpdate)
-	fmt.Println("SQL:", normalizeSQL(query))
-	fmt.Println("ARGS:", args)
+	stmt, _ = BulkUpsertSQL(rows, "my_table", onConflictUpdate)
+	fmt.Println("SQL:", normalizeSQL(stmt.Query))
+	fmt.Println("ARGS:", stmt.Args)
 
 	// Output:
 	// SQL: INSERT INTO my_table (id,unique_key,value) VALUES ($1,$2,$3) ON CONFLICT (unique_key) DO NOTHING RETURNING id,unique_key,value
@@ -396,7 +402,7 @@ func ExampleBulkUpsertSQL() {
 
 #### db Executor
 
-Example for Do and DoWithTx usage with a database service and context.
+Example for Do and DoTx usage with a database service and context.
 
 
 <details><summary>Code</summary>
@@ -406,13 +412,12 @@ func ExampleExecutor() {
 	db, mock, _ := sqlmock.New(
 		sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
 	defer db.Close()
-	log := lol.ZeroTestLogger
 
 	// Setup mock expectations
 	mock.ExpectQuery("SELECT 1;").
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
 
-	ex := newDatabaseSqlExecutor(log, db)
+	ex := newDatabaseSqlExecutor(db)
 
 	err := ex.Do(context.Background(), func(ctx Context) error {
 		var n int
@@ -426,15 +431,15 @@ func ExampleExecutor() {
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(2))
 	mock.ExpectCommit()
 
-	err = ex.DoWithTx(context.Background(), func(ctx Context) error {
+	err = ex.DoTx(context.Background(), func(ctx Context) error {
 		var n int
 		return ctx.Querier().QueryRowContext(ctx, "SELECT 2;").Scan(&n)
 	})
-	fmt.Println("DoWithTx error:", err)
+	fmt.Println("DoTx error:", err)
 
 	// Output:
 	// Do error: <nil>
-	// DoWithTx error: <nil>
+	// DoTx error: <nil>
 }
 ```
 
@@ -3464,13 +3469,13 @@ Package streams provides interfaces and types for reading and writing streams of
 - [Lines](#streams-lines)
 - [Map](#streams-map)
 - [Multicast](#streams-multicast)
+- [NewMemSink](#streams-newmemsink)
 - [Pipe](#streams-pipe)
 - [PipeCSV](#streams-pipecsv)
 - [PipeJSON](#streams-pipejson)
 - [PipeJSONEachRow](#streams-pipejsoneachrow)
 - [Reader](#streams-reader)
 - [Reduce](#streams-reduce)
-- [NewMemSink](#streams-newmemsink)
 - [ReduceMap](#streams-reducemap)
 - [ReduceSlice](#streams-reduceslice)
 - [WriteAll](#streams-writeall)
@@ -3606,6 +3611,10 @@ func ExampleChannel() {
 	// Create a stream from the channel
 	stream := Channel[int](ch)
 
+	// Process all values from the channel
+	for stream.Next(context.Background()) {
+		fmt.Println(stream.Data())
+	}
 	// Output:
 	// 10
 	// 20
@@ -3650,10 +3659,6 @@ func ExampleChunk() {
 ```
 
 </details>
-	// Process all values from the channel
-	for stream.Next(context.Background()) {
-		fmt.Println(stream.Data())
-	}
 
 
 [⬆️ Back to Top](#table-of-contents)
@@ -4068,12 +4073,6 @@ func ExampleMulticast() {
 
 ---
 
-#### streams Pipe
-
-[⬆️ Back to Top](#table-of-contents)
-
----
-
 #### streams NewMemSink
 
 ExampleNewMemSink demonstrates writing items to memory.
@@ -4108,6 +4107,12 @@ func ExampleNewMemSink() {
 
 </details>
 
+
+[⬆️ Back to Top](#table-of-contents)
+
+---
+
+#### streams Pipe
 
 ExamplePipe demonstrates piping data from one stream to another.
 
