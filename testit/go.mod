@@ -5,7 +5,10 @@ go 1.25.5
 require (
 	github.com/gkampitakis/go-snaps v0.5.18
 	github.com/ory/dockertest/v3 v3.12.0
+	github.com/stretchr/testify v1.12.1
 )
+
+require go.yaml.in/yaml/v3 v3.0.5 // indirect
 
 require (
 	dario.cat/mergo v1.0.0 // indirect

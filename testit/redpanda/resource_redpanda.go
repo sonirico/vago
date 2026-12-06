@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"github.com/sonirico/vago/lol"
 	"net"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/ory/dockertest/v3"
 	"github.com/ory/dockertest/v3/docker"
@@ -18,6 +20,8 @@ import (
 const (
 	defaultRepository = "docker.redpanda.com/redpandadata/redpanda"
 	defaultTag        = "v26.1.15"
+
+	advertiseKafkaAddrFlag = "--advertise-kafka-addr"
 )
 
 // Config holds configuration for the Redpanda test resource.
@@ -87,7 +91,8 @@ func WithContainerName(name string) Opt {
 // NewResource builds a Redpanda container resource. The advertised
 // external listener must carry a host port known before the container
 // starts, so the free port is picked here; that reservation can fail,
-// hence the error.
+// hence the error. Another container can take the port before Docker binds
+// it: the pool then picks again through RebindFunc.
 func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 	cfg := Config{
 		Repository: defaultRepository,
@@ -101,16 +106,6 @@ func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 		dockerhost = "localhost"
 	}
 
-	hostPort, err := freePort()
-	if err != nil {
-		return nil, fmt.Errorf("redpanda: reserve host port: %w", err)
-	}
-
-	adminHostPort, err := freePort()
-	if err != nil {
-		return nil, fmt.Errorf("redpanda: reserve admin host port: %w", err)
-	}
-
 	log := cfg.Logger
 
 	cmd := []string{
@@ -118,11 +113,6 @@ func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 		"--smp 1",
 		"--overprovisioned",
 		"--kafka-addr PLAINTEXT://0.0.0.0:29092,OUTSIDE://0.0.0.0:9092",
-		fmt.Sprintf(
-			"--advertise-kafka-addr PLAINTEXT://redpanda:29092,OUTSIDE://%s:%d",
-			dockerhost,
-			hostPort,
-		),
 		"--pandaproxy-addr 0.0.0.0:8082",
 		"--advertise-pandaproxy-addr localhost:8082",
 	}
@@ -136,7 +126,7 @@ func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 		cmd = append(cmd, fmt.Sprintf("--set redpanda.%s=%s", k, cfg.BootstrapProperties[k]))
 	}
 
-	return &testit.Resource{
+	res := &testit.Resource{
 		RunOptions: &dockertest.RunOptions{
 			Repository: cfg.Repository,
 			Tag:        cfg.Tag,
@@ -150,10 +140,9 @@ func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 				"29092/tcp",
 			},
 			Cmd: cmd,
-			PortBindings: map[docker.Port][]docker.PortBinding{
-				"9092/tcp": {{HostPort: fmt.Sprintf("%d/tcp", hostPort)}},
-				"9644/tcp": {{HostPort: fmt.Sprintf("%d/tcp", adminHostPort)}},
-			},
+		},
+		RebindFunc: func(options *dockertest.RunOptions) error {
+			return bind(options, dockerhost)
 		},
 		RetryFunc: func(dockerhost string, resource *dockertest.Resource) testit.RetryOp {
 			url := BrokerAddr(dockerhost, resource)
@@ -177,7 +166,50 @@ func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 			return SetClusterConfig(resource, cfg.ClusterConfig)
 		},
 		SetEnvFunc: cfg.SetEnvFunc,
-	}, nil
+	}
+
+	if err := bind(res.RunOptions, dockerhost); err != nil {
+		return nil, err
+	}
+
+	return res, nil
+}
+
+// bind picks the host ports of the external listener and of the admin API,
+// and writes them into the port bindings and into the address the broker
+// advertises.
+func bind(options *dockertest.RunOptions, dockerhost string) error {
+	hostPort, err := freePort()
+	if err != nil {
+		return fmt.Errorf("redpanda: reserve host port: %w", err)
+	}
+
+	adminHostPort, err := freePort()
+	if err != nil {
+		return fmt.Errorf("redpanda: reserve admin host port: %w", err)
+	}
+
+	options.PortBindings = map[docker.Port][]docker.PortBinding{
+		"9092/tcp": {{HostPort: fmt.Sprintf("%d/tcp", hostPort)}},
+		"9644/tcp": {{HostPort: fmt.Sprintf("%d/tcp", adminHostPort)}},
+	}
+
+	advertised := fmt.Sprintf(
+		"%s PLAINTEXT://redpanda:29092,OUTSIDE://%s:%d",
+		advertiseKafkaAddrFlag,
+		dockerhost,
+		hostPort,
+	)
+	at := slices.IndexFunc(options.Cmd, func(arg string) bool {
+		return strings.HasPrefix(arg, advertiseKafkaAddrFlag+" ")
+	})
+	if at < 0 {
+		options.Cmd = append(options.Cmd, advertised)
+		return nil
+	}
+	options.Cmd[at] = advertised
+
+	return nil
 }
 
 // BrokerAddr returns the host-visible bootstrap address for a running

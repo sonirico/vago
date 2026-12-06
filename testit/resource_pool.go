@@ -1,8 +1,10 @@
 package testit
 
 import (
+	"errors"
 	"fmt"
 	"github.com/sonirico/vago/lol"
+	"strings"
 	"time"
 
 	"github.com/ory/dockertest/v3"
@@ -22,13 +24,19 @@ type Pool struct {
 type (
 	RetryOp     func() error
 	RetryFunc   func(dockerhost string, resource *dockertest.Resource) RetryOp
+	RebindFunc  func(options *dockertest.RunOptions) error
 	MigrateFunc func(dockerhost string, resource *dockertest.Resource) error
 	SetEnvFunc  func(dockerhost string, resource *dockertest.Resource)
 )
 
 type Resource struct {
-	RunOptions  *dockertest.RunOptions
-	HostConfig  *docker.HostConfig
+	RunOptions *dockertest.RunOptions
+	HostConfig *docker.HostConfig
+	// RebindFunc writes other host ports into the options. A resource that
+	// picks its host ports before Docker binds them sets it: when Docker
+	// answers that one is taken, the pool calls it and runs the resource
+	// again. Optional.
+	RebindFunc  RebindFunc
 	RetryFunc   RetryFunc
 	MigrateFunc MigrateFunc
 	SetEnvFunc  SetEnvFunc
@@ -137,7 +145,7 @@ func (s *Pool) run(
 			config.PublishAllPorts = host.PublishAllPorts
 		})
 	if err != nil {
-		return
+		return nil, errors.Join(err, s.removeCreated())
 	}
 
 	if !persist {
@@ -149,10 +157,53 @@ func (s *Pool) run(
 	return
 }
 
+// removeCreated removes the containers of the network that were created and
+// never started. A start that fails leaves one behind, and its name would
+// refuse every later run.
+func (s *Pool) removeCreated() error {
+	containers, err := s.pool.Client.ListContainers(docker.ListContainersOptions{
+		All: true,
+		Filters: map[string][]string{
+			"network": {s.network.ID},
+			"status":  {"created"},
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("list created containers: %w", err)
+	}
+
+	for _, container := range containers {
+		err := s.pool.Client.RemoveContainer(docker.RemoveContainerOptions{ID: container.ID})
+		if err != nil {
+			return fmt.Errorf("remove created container %s: %w", container.ID, err)
+		}
+	}
+
+	return nil
+}
+
+// hostPortTaken reports whether Docker refused to start a container because
+// one of its host ports was bound by something else.
+func hostPortTaken(err error) bool {
+	var dockerErr *docker.Error
+	if !errors.As(err, &dockerErr) {
+		return false
+	}
+
+	return strings.Contains(dockerErr.Message, "port is already allocated") ||
+		strings.Contains(dockerErr.Message, "address already in use")
+}
+
 func (p *Pool) RunResource(res *Resource) error {
 	options := res.RunOptions
 	options.NetworkID = p.network.ID
 	dtResource, err := p.run(options, res.HostConfig, res.Persist)
+	for res.RebindFunc != nil && hostPortTaken(err) {
+		if err := res.RebindFunc(options); err != nil {
+			return fmt.Errorf("%w: error rebinding resource: %s", err, options.Repository)
+		}
+		dtResource, err = p.run(options, res.HostConfig, res.Persist)
+	}
 	if err != nil {
 		return fmt.Errorf("%w: error running resource: %s", err, options.Repository)
 	}
