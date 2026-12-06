@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/prometheus/client_golang v1.24.1
 	github.com/prometheus/client_model v0.6.3
-	github.com/sonirico/vago v0.12.0
+	github.com/sonirico/vago v0.13.0
 	github.com/sonirico/vago/lol v0.2.0
 	github.com/stretchr/testify v1.12.1
 	github.com/twmb/franz-go v1.21.6

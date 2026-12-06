@@ -6,7 +6,7 @@ replace github.com/sonirico/vago => ../
 
 require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2
-	github.com/sonirico/vago v0.12.0
+	github.com/sonirico/vago v0.13.0
 	github.com/stretchr/testify v1.11.1
 )
 

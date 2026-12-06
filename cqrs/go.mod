@@ -6,9 +6,9 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/mailru/easyjson v0.9.1
 	github.com/sonirico/stadio v0.8.0
-	github.com/sonirico/vago v0.12.0
+	github.com/sonirico/vago v0.13.0
 	github.com/sonirico/vago/lol v0.2.0
-	github.com/sonirico/vago/rp v0.0.0-00010101000000-000000000000
+	github.com/sonirico/vago/rp v0.2.0
 	github.com/stretchr/testify v1.12.1
 	github.com/twmb/franz-go v1.21.6
 	go.elastic.co/apm/v2 v2.7.2

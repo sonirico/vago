@@ -15,9 +15,9 @@ replace github.com/sonirico/vago/testit => ../
 require (
 	github.com/go-redis/redis/v8 v8.11.5
 	github.com/ory/dockertest/v3 v3.12.0
-	github.com/sonirico/vago/db/redis v0.1.0
+	github.com/sonirico/vago/db/redis v0.2.0
 	github.com/sonirico/vago/lol v0.2.0
-	github.com/sonirico/vago/testit v0.3.0
+	github.com/sonirico/vago/testit v0.4.0
 )
 
 require (

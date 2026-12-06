@@ -8,7 +8,7 @@ require (
 	github.com/go-redis/redis/v8 v8.11.5
 	github.com/mailru/easyjson v0.9.1
 	github.com/pkg/errors v0.9.1
-	github.com/sonirico/vago/codec v0.0.0-00010101000000-000000000000
+	github.com/sonirico/vago/codec v0.1.0
 	github.com/sonirico/vago/lol v0.2.0
 )
 

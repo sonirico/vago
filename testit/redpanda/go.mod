@@ -8,8 +8,8 @@ replace github.com/sonirico/vago/testit => ../
 
 require (
 	github.com/ory/dockertest/v3 v3.12.0
-	github.com/sonirico/vago v0.12.0
-	github.com/sonirico/vago/testit v0.3.0
+	github.com/sonirico/vago v0.13.0
+	github.com/sonirico/vago/testit v0.4.0
 	github.com/stretchr/testify v1.12.1
 	github.com/twmb/franz-go v1.20.5
 )

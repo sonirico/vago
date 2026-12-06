@@ -15,11 +15,11 @@ replace github.com/sonirico/vago/testit => ../
 require (
 	github.com/golang-migrate/migrate/v4 v4.19.1
 	github.com/ory/dockertest/v3 v3.12.0
-	github.com/sonirico/vago v0.12.0
+	github.com/sonirico/vago v0.13.0
 	github.com/sonirico/vago/db v0.3.0
-	github.com/sonirico/vago/db/postgres v0.1.0
+	github.com/sonirico/vago/db/postgres v0.2.0
 	github.com/sonirico/vago/lol v0.2.0
-	github.com/sonirico/vago/testit v0.3.0
+	github.com/sonirico/vago/testit v0.4.0
 	gopkg.in/yaml.v2 v2.4.0
 )
 
