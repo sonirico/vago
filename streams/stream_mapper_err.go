@@ -1,56 +1,42 @@
 package streams
 
-import (
-	"context"
-	"iter"
-)
+import "context"
 
-type (
-	MapperStreamErr[T, V any] struct {
-		err    error
-		cur    V
-		inner  ReadStream[T]
-		mapper func(T) (V, error)
-	}
-)
+// MapErr returns a ReadStream that yields the value mapper returns for every
+// item of src, in order. When mapper returns an error the stream ends at that
+// item: Next returns false, Err returns the mapper error, and src is not
+// advanced again. mapper receives the ctx passed to the Next that reads the
+// item. When mapper never fails, the terminal error of src is passed
+// through unchanged.
+func MapErr[T, V any](src ReadStream[T], mapper func(ctx context.Context, item T) (V, error)) ReadStream[V] {
+	return &mapErrStream[T, V]{src: src, mapper: mapper}
+}
 
-func (s *MapperStreamErr[T, V]) Next(ctx context.Context) bool {
-	if !s.inner.Next(ctx) {
+type mapErrStream[T, V any] struct {
+	src    ReadStream[T]
+	mapper func(ctx context.Context, item T) (V, error)
+	cur    V
+	err    error
+}
+
+func (s *mapErrStream[T, V]) Next(ctx context.Context) bool {
+	if s.err != nil || !s.src.Next(ctx) {
 		return false
 	}
-
-	s.cur, s.err = s.mapper(s.inner.Data())
+	cur, err := s.mapper(ctx, s.src.Data())
+	if err != nil {
+		s.err = err
+		return false
+	}
+	s.cur = cur
 	return true
 }
 
-func (s *MapperStreamErr[T, V]) Data() V {
-	return s.cur
-}
+func (s *mapErrStream[T, V]) Data() V { return s.cur }
 
-func (s *MapperStreamErr[T, V]) Err() error {
+func (s *mapErrStream[T, V]) Err() error {
 	if s.err != nil {
 		return s.err
 	}
-	return s.inner.Err()
+	return s.src.Err()
 }
-
-func (s *MapperStreamErr[T, V]) Close() error {
-	return s.inner.Close()
-}
-
-func (s *MapperStreamErr[T, V]) Iter(ctx context.Context) iter.Seq[V] {
-	return Iter(ctx, s)
-}
-
-func (s *MapperStreamErr[T, V]) Iter2(ctx context.Context) iter.Seq2[V, error] {
-	return Iter2(ctx, s)
-}
-
-func MapErr[T, V any](inner ReadStream[T], mapper func(T) (V, error)) ReadStream[V] {
-	return &MapperStreamErr[T, V]{
-		inner:  inner,
-		mapper: mapper,
-	}
-}
-
-var _ ReadStream[any] = new(MapperStreamErr[any, any])

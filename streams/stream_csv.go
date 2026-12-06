@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"iter"
 	"os"
 	"strings"
 )
@@ -19,6 +18,7 @@ type CSVStream[T any] struct {
 	buf       *bufio.Scanner
 	sep       string
 	err       error
+	done      bool
 	curr      T
 	parseFunc func([]string) (T, error)
 }
@@ -91,18 +91,37 @@ func newStreamCSV[T any](r io.ReadCloser, sep string) *CSVStream[T] {
 	return stream
 }
 
+// Next reads the next row. The underlying reader is closed when the stream ends:
+// on exhaustion, on an error, or when ctx is done. A caller that stops reading
+// early closes the reader it passed in.
 func (s *CSVStream[T]) Next(ctx context.Context) bool {
-	if s.buf.Scan() {
-		data := strings.Split(s.buf.Text(), s.sep)
-		value, err := s.parseFunc(data)
-		if err != nil {
-			s.err = err
-			return false
-		}
-		s.curr = value
-		return true
+	if s.done {
+		return false
 	}
-	return false
+
+	if err := ctx.Err(); err != nil {
+		s.finish(err)
+		return false
+	}
+
+	if !s.buf.Scan() {
+		s.finish(s.buf.Err())
+		return false
+	}
+
+	data := strings.Split(s.buf.Text(), s.sep)
+	value, err := s.parseFunc(data)
+	if err != nil {
+		s.finish(err)
+		return false
+	}
+	s.curr = value
+	return true
+}
+
+func (s *CSVStream[T]) finish(err error) {
+	s.done = true
+	s.err = closeWith(err, s.reader)
 }
 
 func (s *CSVStream[T]) Data() T {
@@ -111,16 +130,4 @@ func (s *CSVStream[T]) Data() T {
 
 func (s *CSVStream[T]) Err() error {
 	return s.err
-}
-
-func (s *CSVStream[T]) Close() error {
-	return s.reader.Close()
-}
-
-func (s *CSVStream[T]) Iter(ctx context.Context) iter.Seq[T] {
-	return Iter(ctx, s)
-}
-
-func (s *CSVStream[T]) Iter2(ctx context.Context) iter.Seq2[T, error] {
-	return Iter2(ctx, s)
 }

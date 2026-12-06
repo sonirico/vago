@@ -3,7 +3,6 @@ package streams
 import (
 	"context"
 	"io"
-	"iter"
 )
 
 type (
@@ -13,15 +12,15 @@ type (
 		inner      ReadStream[T]
 		keyFunc    func(T) K
 		buffer     []T
-		currentKey K
-		err        error
+		pending    T
+		hasPending bool
 		done       bool
-		hasNext    bool
 	}
 )
 
 // Group creates a new stream that groups consecutive items with the same key.
 // The keyFunc is used to extract the grouping key from each item (like Python's itemgetter).
+// Its terminal error is that of the inner stream.
 func Group[T any, K comparable](inner ReadStream[T], keyFunc func(T) K) ReadStream[[]T] {
 	return &GroupStream[T, K]{
 		inner:   inner,
@@ -34,57 +33,39 @@ func (s *GroupStream[T, K]) Next(ctx context.Context) bool {
 		return false
 	}
 
-	// Create a new buffer for the next group instead of reusing
-	s.buffer = make([]T, 0)
+	var first T
 
-	// If we don't have a next item, we're done
-	if !s.hasNext && !s.inner.Next(ctx) {
-		if err := s.inner.Err(); err != nil {
-			s.err = err
-		}
+	if s.hasPending {
+		first = s.pending
+		s.hasPending = false
+	} else if s.inner.Next(ctx) {
+		first = s.inner.Data()
+	} else {
 		s.done = true
 		return false
 	}
 
-	// Get the first item of the group
-	var firstItem T
-	var groupKey K
+	groupKey := s.keyFunc(first)
 
-	if s.hasNext {
-		// We already have the first item from the previous iteration
-		firstItem = s.inner.Data()
-		groupKey = s.keyFunc(firstItem)
-		s.hasNext = false
-	} else {
-		firstItem = s.inner.Data()
-		groupKey = s.keyFunc(firstItem)
-	}
+	// Create a new buffer for each group instead of reusing
+	s.buffer = []T{first}
 
-	s.buffer = append(s.buffer, firstItem)
-	s.currentKey = groupKey
-
-	// Collect all consecutive items with the same key
 	for s.inner.Next(ctx) {
 		item := s.inner.Data()
-		itemKey := s.keyFunc(item)
 
-		if itemKey != groupKey {
+		if s.keyFunc(item) != groupKey {
 			// Different key found, this item belongs to the next group
-			s.hasNext = true
-			break
+			s.pending = item
+			s.hasPending = true
+			return true
 		}
 
 		s.buffer = append(s.buffer, item)
 	}
 
-	// Check if inner stream ended with an error
-	if !s.hasNext {
-		if err := s.inner.Err(); err != nil {
-			s.err = err
-		}
-	}
+	s.done = true
 
-	return len(s.buffer) > 0
+	return true
 }
 
 func (s *GroupStream[T, K]) Data() []T {
@@ -92,15 +73,7 @@ func (s *GroupStream[T, K]) Data() []T {
 }
 
 func (s *GroupStream[T, K]) Err() error {
-	return s.err
-}
-
-func (s *GroupStream[T, K]) Close() error {
-	return s.inner.Close()
-}
-
-func (s *GroupStream[T, K]) Iter(ctx context.Context) iter.Seq[[]T] {
-	return Iter(ctx, s)
+	return s.inner.Err()
 }
 
 // GroupFactory creates a factory for GroupStream instances.

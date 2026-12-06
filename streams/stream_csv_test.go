@@ -2,6 +2,7 @@ package streams
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -54,14 +55,6 @@ nombre3,apellido3, ,
 	}
 }
 
-func TestCSVStreamClose(t *testing.T) {
-	buf := io.NopCloser(strings.NewReader("nombre,apellido"))
-	s := newStreamCSV[csvTest](buf, ",")
-
-	err := s.Close()
-	assert.NoError(t, err)
-}
-
 func TestCSVStreamWithStringSlice(t *testing.T) {
 	buf := io.NopCloser(strings.NewReader(strings.TrimSpace(`
 field1,field2,field3
@@ -111,4 +104,79 @@ func ExampleCSV() {
 	// Row 2: [Alice 25 NYC]
 	// Row 3: [Bob 30 LA]
 	// Row 4: [Charlie 35 Chicago]
+}
+
+type closeSpy struct {
+	io.Reader
+	closeErr error
+	closed   int
+}
+
+func (c *closeSpy) Close() error {
+	c.closed++
+	return c.closeErr
+}
+
+func newTestCloseSpy(data string, closeErr error) *closeSpy {
+	return &closeSpy{Reader: strings.NewReader(data), closeErr: closeErr}
+}
+
+func TestCSVStreamClosesReaderWhenStreamEnds(t *testing.T) {
+	closeErr := errors.New("close failed")
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	tests := []struct {
+		name        string
+		data        string
+		ctx         context.Context
+		closeErr    error
+		expectItems int
+		expectErr   error
+	}{
+		{name: "exhaustion", data: "a,b\nc,d\n", ctx: context.Background(), expectItems: 2},
+		{name: "ctx done", data: "a,b\nc,d\n", ctx: cancelled, expectErr: context.Canceled},
+		{
+			name:        "close error joins the terminal error",
+			data:        "a,b\n",
+			ctx:         context.Background(),
+			closeErr:    closeErr,
+			expectItems: 1,
+			expectErr:   closeErr,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			spy := newTestCloseSpy(tt.data, tt.closeErr)
+			s := newStreamCSV[[]string](spy, ",")
+
+			// Act
+			items, err := Consume(tt.ctx, s)
+
+			// Assert
+			assert.Len(t, items, tt.expectItems)
+			assert.Equal(t, 1, spy.closed, "reader should be closed exactly once")
+			if tt.expectErr == nil {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorIs(t, err, tt.expectErr)
+			}
+		})
+	}
+
+	t.Run("parse error closes the reader", func(t *testing.T) {
+		// Arrange
+		spy := newTestCloseSpy("only-one-col\n", nil)
+		s := newStreamCSV[csvTest](spy, ",")
+
+		// Act
+		items, err := Consume(context.Background(), s)
+
+		// Assert
+		assert.Empty(t, items)
+		assert.Error(t, err)
+		assert.Equal(t, 1, spy.closed)
+	})
 }

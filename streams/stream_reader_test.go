@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"strings"
 	"testing"
 
@@ -24,10 +23,7 @@ func TestReaderStream(t *testing.T) {
 	}
 
 	// Check for errors
-	err := stream.Err()
-	if err != nil {
-		assert.Equal(t, io.EOF, err, "Should only have EOF error")
-	}
+	assert.NoError(t, stream.Err(), "Should end without error")
 
 	// Should have 3 lines
 	expected := []string{"hello\n", "world\n", "test\n"}
@@ -66,20 +62,19 @@ func TestReaderStreamEmpty(t *testing.T) {
 	assert.Empty(t, result, "Should have empty result")
 }
 
-func TestReaderStreamClose(t *testing.T) {
-	// Test closing the stream
-	testData := "hello\nworld\n"
-	reader := strings.NewReader(testData)
-	stream := Reader(reader)
+func TestReaderStreamContextCancelled(t *testing.T) {
+	// Test that a done context ends the stream
+	ctx, cancel := context.WithCancel(context.Background())
+	stream := Reader(strings.NewReader("hello\nworld\n"))
 
 	// Read first line
-	assert.True(t, stream.Next(context.Background()), "Should read first line")
-
-	// Close the stream
-	require.NoError(t, stream.Close(), "Should close stream without error")
+	assert.True(t, stream.Next(ctx), "Should read first line")
+	cancel()
 
 	// Try to read more - should not work
-	assert.False(t, stream.Next(context.Background()), "Should not read after closing")
+	assert.False(t, stream.Next(ctx), "Should not read once ctx is done")
+	assert.ErrorIs(t, stream.Err(), context.Canceled)
+	assert.False(t, stream.Next(context.Background()), "Should stay ended")
 }
 
 func TestLineReaderStream(t *testing.T) {
@@ -94,10 +89,7 @@ func TestLineReaderStream(t *testing.T) {
 	}
 
 	// Check for errors
-	err := stream.Err()
-	if err != nil {
-		assert.Equal(t, io.EOF, err, "Should only have EOF error")
-	}
+	assert.NoError(t, stream.Err(), "Should end without error")
 
 	// Should have 3 lines without newlines
 	expected := []string{"hello", "world", "test line"}
@@ -165,12 +157,11 @@ func TestReaderStreamWithWriteStream(t *testing.T) {
 	readStream := Reader(reader)
 
 	// Write to memory stream
-	writeStream := MemWriter[[]byte]()
+	writeStream := NewMemSink[[]byte]()
 
 	// Connect them
-	bytesWritten, err := Pipe(context.Background(), readStream, writeStream)
+	err := Pipe(context.Background(), readStream, writeStream)
 	require.NoError(t, err, "Should connect streams without error")
-	assert.Equal(t, int64(3), bytesWritten, "Should write 3 items")
 
 	// Verify the data
 	result := writeStream.Items()
@@ -189,7 +180,7 @@ func TestLineReaderStreamWithFilter(t *testing.T) {
 	readStream := Lines(reader)
 
 	// Filter lines with length > 4
-	filtered := Filter(readStream, func(line string) bool {
+	filtered := Filter(readStream, func(_ context.Context, line string) bool {
 		return len(line) > 4
 	})
 
@@ -250,17 +241,6 @@ func TestLineReaderStreamErrorHandling(t *testing.T) {
 	assert.Error(t, stream.Err(), "Should have error after failure")
 }
 
-func TestReaderStreamMultipleClose(t *testing.T) {
-	// Test that multiple closes don't cause issues
-	reader := strings.NewReader("test\n")
-	stream := Reader(reader)
-
-	// Close multiple times should not error
-	assert.NoError(t, stream.Close(), "First close should succeed")
-	assert.NoError(t, stream.Close(), "Second close should succeed")
-	assert.NoError(t, stream.Close(), "Third close should succeed")
-}
-
 func TestReaderStreamChaining(t *testing.T) {
 	// Test complex chaining: Reader -> Filter -> Map -> Write
 	testData := "apple\nbanana\ncherry\ndate\nelderberry\nfig\n"
@@ -268,12 +248,12 @@ func TestReaderStreamChaining(t *testing.T) {
 	readStream := Lines(reader)
 
 	// Filter fruits with length > 4
-	filtered := Filter(readStream, func(fruit string) bool {
+	filtered := Filter(readStream, func(_ context.Context, fruit string) bool {
 		return len(fruit) > 4
 	})
 
 	// Map to uppercase
-	mapped := Map(filtered, func(fruit string) string {
+	mapped := Map(filtered, func(_ context.Context, fruit string) string {
 		return strings.ToUpper(fruit)
 	})
 
@@ -292,21 +272,17 @@ func TestReaderStreamWithMulticast(t *testing.T) {
 	readStream := Reader(reader)
 
 	// Create multiple write streams
-	writer1 := MemWriter[[]byte]()
-	writer2 := MemWriter[[]byte]()
-	writer3 := MemWriter[[]byte]()
+	writer1 := NewMemSink[[]byte]()
+	writer2 := NewMemSink[[]byte]()
+	writer3 := NewMemSink[[]byte]()
 
 	// Multicast to all writers
-	bytesWritten, err := Multicast(context.Background(), readStream, writer1, writer2, writer3)
+	err := Multicast(context.Background(), readStream, writer1, writer2, writer3)
 	require.NoError(t, err, "Should Multicast without error")
-
-	// All should have written the same amount
-	expectedBytes := []int64{3, 3, 3} // 3 items each
-	assert.Equal(t, expectedBytes, bytesWritten, "Should write same amount to each")
 
 	// All should have the same data
 	expected := []string{"line1\n", "line2\n", "line3\n"}
-	writers := []*MemoryWriteStream[[]byte]{writer1, writer2, writer3}
+	writers := []*MemSink[[]byte]{writer1, writer2, writer3}
 
 	for i, writer := range writers {
 		items := writer.Items()

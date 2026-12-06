@@ -45,42 +45,36 @@ func TestPipeJSONEachRowTransform_WriteTo(t *testing.T) {
 	}{
 		{
 			name: "valid stream with multiple records",
-			stream: MemReader([]mockJsonEachRowMarshaler{
+			stream: NewMemStream([]mockJsonEachRowMarshaler{
 				{ID: 1, Name: "Alice", Email: "alice@example.com"},
 				{ID: 2, Name: "Bob", Email: "bob@example.com"},
-			}, nil),
+			}...),
 			expectedJSON:  `{"id":1,"name":"Alice","email":"alice@example.com"}` + "\n" + `{"id":2,"name":"Bob","email":"bob@example.com"}` + "\n",
 			expectedError: nil,
 		},
 		{
 			name:          "empty stream",
-			stream:        MemReader([]mockJsonEachRowMarshaler{}, nil),
+			stream:        NewMemStream([]mockJsonEachRowMarshaler{}...),
 			expectedJSON:  ``,
 			expectedError: nil,
 		},
 		{
 			name: "stream with single record",
-			stream: MemReader([]mockJsonEachRowMarshaler{
+			stream: NewMemStream([]mockJsonEachRowMarshaler{
 				{ID: 1, Name: "Alice", Email: "alice@example.com"},
-			}, nil),
+			}...),
 			expectedJSON:  `{"id":1,"name":"Alice","email":"alice@example.com"}` + "\n",
 			expectedError: nil,
 		},
 		{
 			name:          "stream with error",
-			stream:        MemReader([]mockJsonEachRowMarshaler{}, errors.New("stream error")),
+			stream:        NewMemStream([]mockJsonEachRowMarshaler{}...).FailWith(errors.New("stream error")),
 			expectedJSON:  ``,
 			expectedError: errors.New("stream error"),
 		},
 		{
-			name:          "stream with error io.EOF",
-			stream:        MemReader([]mockJsonEachRowMarshaler{}, io.EOF),
-			expectedJSON:  ``,
-			expectedError: nil,
-		},
-		{
 			name: "marshaler with error",
-			stream: MemReader([]mockJsonEachRowMarshaler{
+			stream: NewMemStream([]mockJsonEachRowMarshaler{
 				{ID: 1, Name: "Alice", Email: "alice@example.com"},
 				{
 					ID:    2,
@@ -88,7 +82,7 @@ func TestPipeJSONEachRowTransform_WriteTo(t *testing.T) {
 					Email: "error@example.com",
 					Err:   errors.New("marshal error"),
 				},
-			}, nil),
+			}...),
 			expectedJSON:  ``,
 			expectedError: errors.New("marshal error"),
 		},
@@ -114,10 +108,10 @@ func TestPipeJSONEachRowTransform_WriteTo(t *testing.T) {
 }
 
 func TestPipeJSONEachRowTransform_WriteToFile(t *testing.T) {
-	stream := MemReader([]mockJsonEachRowMarshaler{
+	stream := NewMemStream([]mockJsonEachRowMarshaler{
 		{ID: 1, Name: "Alice", Email: "alice@example.com"},
 		{ID: 2, Name: "Bob", Email: "bob@example.com"},
-	}, nil)
+	}...)
 
 	_, err := PipeJSONEachRow(context.Background(), stream, io.Discard)
 	assert.NoError(t, err)
@@ -138,7 +132,7 @@ func ExampleJSONEachRowTransform() {
 		{Timestamp: "2025-06-28T10:01:00Z", Level: "WARN", Message: "High memory usage detected"},
 		{Timestamp: "2025-06-28T10:02:00Z", Level: "ERROR", Message: "Database connection failed"},
 	}
-	stream := MemReader(logs, nil)
+	stream := NewMemStream(logs...)
 
 	// Transform to JSON lines format and write to stdout
 	transform := JSONEachRowTransform(stream)
@@ -165,7 +159,7 @@ func ExamplePipeJSONEachRow() {
 		{Name: "memory_usage", Value: 1024, Unit: "MB"},
 		{Name: "disk_usage", Value: 75.2, Unit: "percent"},
 	}
-	stream := MemReader(metrics, nil)
+	stream := NewMemStream(metrics...)
 
 	// Use PipeJSONEachRow to write to stdout
 	bytesWritten, err := PipeJSONEachRow(context.Background(), stream, os.Stdout)

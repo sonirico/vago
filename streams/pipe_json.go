@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-
-	"errors"
 )
 
 type (
@@ -26,13 +24,6 @@ func (p *TransformJSON[T]) WriteTo(ctx context.Context, w io.Writer) (written in
 	writeComma := false
 
 	for p.stream.Next(ctx) {
-		if err = p.stream.Err(); err != nil {
-			if !errors.Is(err, io.EOF) {
-				err = fmt.Errorf("stream err: %w", err)
-			}
-			return
-		}
-
 		if !writeComma {
 			writeComma = true
 		} else {
@@ -59,18 +50,14 @@ func (p *TransformJSON[T]) WriteTo(ctx context.Context, w io.Writer) (written in
 	}
 
 	n, err = w.Write([]byte("]"))
-	if err != nil && !errors.Is(err, io.EOF) {
+	if err != nil {
 		return int64(n), err
 	} else {
 		written += int64(n)
 	}
 
 	if err = p.stream.Err(); err != nil {
-		if errors.Is(err, io.EOF) {
-			err = nil
-		} else {
-			err = fmt.Errorf("final stream error: %w", err)
-		}
+		err = fmt.Errorf("final stream error: %w", err)
 	}
 
 	return

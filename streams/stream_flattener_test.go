@@ -2,93 +2,52 @@ package streams
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
-	"errors"
-
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestFlattenerStream(t *testing.T) {
-	var (
-		empty     []int
-		errStream = errors.New("stream error")
-	)
+func TestFlatten(t *testing.T) {
+	t.Parallel()
 
-	tests := []struct {
-		name        string
-		inner       *MemoryStream[[]int]
-		expected    []int
-		expectedErr error
-	}{
-		{
-			name: "basic flattening",
-			inner: MemReader([][]int{
-				{1, 2}, {3}, {4, 5},
-			}, nil),
-			expected:    []int{1, 2, 3, 4, 5},
-			expectedErr: nil,
-		},
-		{
-			name: "basic flattening with empty",
-			inner: MemReader([][]int{
-				{1, 2}, {3}, {}, {4, 5},
-			}, nil),
-			expected:    []int{1, 2, 3, 4, 5},
-			expectedErr: nil,
-		},
-		{
-			name:        "empty inner stream",
-			inner:       MemReader([][]int{}, nil),
-			expected:    empty,
-			expectedErr: nil,
-		},
-		{
-			name:        "single empty slice",
-			inner:       MemReader([][]int{{}}, nil),
-			expected:    empty,
-			expectedErr: nil,
-		},
-		{
-			name:        "multiple empty slices",
-			inner:       MemReader([][]int{{}, {}}, nil),
-			expected:    empty,
-			expectedErr: nil,
-		},
-		{
-			name: "error",
-			inner: MemReader([][]int{
-				{1, 2}, {3},
-			}, errStream),
-			expected:    empty,
-			expectedErr: errStream,
-		},
-	}
+	t.Run("yields every item in order and skips empty slices", func(t *testing.T) {
+		t.Parallel()
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			stream := Flatten[int](tt.inner)
-			result, err := Consume(context.Background(), stream)
+		// Arrange
+		s := Flatten[int](NewMemStream([]int{1, 2}, nil, []int{}, []int{3}))
 
-			assert.ErrorIsf(
-				t,
-				err,
-				tt.expectedErr,
-				"expected error %v, got %v",
-				tt.expectedErr,
-				err,
-			)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
+		// Act
+		got := Collect(context.Background(), s)
+
+		// Assert
+		assert.Equal(t, []int{1, 2, 3}, got)
+		require.NoError(t, s.Err())
+	})
+
+	t.Run("surfaces the inner stream's error", func(t *testing.T) {
+		t.Parallel()
+
+		// Arrange
+		errInner := errors.New("inner failed")
+		s := Flatten[int](NewMemStream([]int{1}).FailWith(errInner))
+
+		// Act
+		got := Collect(context.Background(), s)
+
+		// Assert
+		assert.Equal(t, []int{1}, got)
+		require.ErrorIs(t, s.Err(), errInner)
+	})
 }
 
 // ExampleFlatten demonstrates flattening a stream of slices.
 func ExampleFlatten() {
 	// Create a stream from a slice of slices
 	data := [][]int{{1, 2}, {3, 4, 5}, {6}, {7, 8, 9}}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Flatten the slices
 	flattened := Flatten(stream)

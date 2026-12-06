@@ -3,46 +3,35 @@ package streams
 import (
 	"context"
 	"iter"
-	"slices"
 )
 
-// Iter converts a ReadStream into an iter.Seq.
+// Iter converts a ReadStream into an iter.Seq. The terminal error is left to
+// the stream's Err.
 func Iter[T any](ctx context.Context, stream ReadStream[T]) iter.Seq[T] {
 	return func(yield func(T) bool) {
-		defer stream.Close()
-
 		for stream.Next(ctx) {
 			if !yield(stream.Data()) {
-				break
+				return
 			}
 		}
 	}
 }
 
-// Iter2 converts a ReadStream into an iter.Seq2, yielding both data and error.
+// Iter2 converts a ReadStream into an iter.Seq2, yielding each item with a nil
+// error. When the stream ends with a terminal error it is yielded once, at the end,
+// with the zero value.
 func Iter2[T any](ctx context.Context, stream ReadStream[T]) iter.Seq2[T, error] {
 	return func(yield func(T, error) bool) {
-		defer stream.Close()
-
 		for stream.Next(ctx) {
 			if !yield(stream.Data(), nil) {
-				break
+				return
 			}
 		}
 		if err := stream.Err(); err != nil {
 			var x T
 			yield(x, err)
 		}
-		if err := stream.Close(); err != nil {
-			var x T
-			yield(x, err)
-		}
 	}
-}
-
-// Collect collects all elements from an iter.Seq into a slice.
-func Collect[T any](stream iter.Seq[T]) []T {
-	return slices.Collect(stream)
 }
 
 // SeqKeys collects all keys from an iter.Seq2 into another Seq.

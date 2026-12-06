@@ -2,6 +2,7 @@ package streams
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -13,7 +14,7 @@ func TestGroupStream(t *testing.T) {
 	t.Run("groups consecutive items with same key", func(t *testing.T) {
 		// Arrange
 		data := []string{"a", "a", "b", "b", "b", "a", "c"}
-		memStream := MemReader(data, nil)
+		memStream := NewMemStream(data...)
 
 		// Use identity function as key extractor
 		GroupStream := Group(memStream, func(s string) string { return s })
@@ -44,8 +45,6 @@ func TestGroupStream(t *testing.T) {
 		assert.False(t, GroupStream.Next(context.Background()))
 		assert.NoError(t, GroupStream.Err())
 
-		// Cleanup
-		assert.NoError(t, GroupStream.Close())
 	})
 
 	t.Run("works with custom key extractor", func(t *testing.T) {
@@ -64,7 +63,7 @@ func TestGroupStream(t *testing.T) {
 			{"Frank", 25}, // Different age group, not consecutive with first age 25 group
 		}
 
-		memStream := MemReader(data, nil)
+		memStream := NewMemStream(data...)
 
 		// Group by age
 		GroupStream := Group(memStream, func(p Person) int { return p.Age })
@@ -100,26 +99,23 @@ func TestGroupStream(t *testing.T) {
 		assert.False(t, GroupStream.Next(context.Background()))
 		assert.NoError(t, GroupStream.Err())
 
-		// Cleanup
-		assert.NoError(t, GroupStream.Close())
 	})
 
 	t.Run("handles empty stream", func(t *testing.T) {
 		// Arrange
 		var data []string
-		memStream := MemReader(data, nil)
+		memStream := NewMemStream(data...)
 		GroupStream := Group(memStream, func(s string) string { return s })
 
 		// Act & Assert
 		assert.False(t, GroupStream.Next(context.Background()))
 		assert.NoError(t, GroupStream.Err())
-		assert.NoError(t, GroupStream.Close())
 	})
 
 	t.Run("handles single item", func(t *testing.T) {
 		// Arrange
 		data := []string{"single"}
-		memStream := MemReader(data, nil)
+		memStream := NewMemStream(data...)
 		GroupStream := Group(memStream, func(s string) string { return s })
 
 		// Act & Assert
@@ -129,13 +125,27 @@ func TestGroupStream(t *testing.T) {
 
 		assert.False(t, GroupStream.Next(context.Background()))
 		assert.NoError(t, GroupStream.Err())
-		assert.NoError(t, GroupStream.Close())
+	})
+
+	t.Run("surfaces the source terminal error after the last group", func(t *testing.T) {
+		// Arrange
+		srcErr := errors.New("source failed")
+		memStream := NewMemStream("a", "a", "b").FailWith(srcErr)
+		GroupStream := Group(memStream, func(s string) string { return s })
+
+		// Act
+		groups, err := Consume(context.Background(), GroupStream)
+
+		// Assert
+		assert.Equal(t, [][]string{{"a", "a"}, {"b"}}, groups)
+		assert.ErrorIs(t, err, srcErr)
+		assert.False(t, GroupStream.Next(context.Background()))
 	})
 
 	t.Run("works with iterator", func(t *testing.T) {
 		// Arrange
 		data := []int{1, 1, 2, 2, 3, 1}
-		memStream := MemReader(data, nil)
+		memStream := NewMemStream(data...)
 		GroupStream := Group(memStream, func(i int) int { return i })
 
 		// Act
@@ -152,13 +162,12 @@ func TestGroupStream(t *testing.T) {
 			{1},
 		}
 		assert.Equal(t, expected, groups)
-		assert.NoError(t, GroupStream.Close())
 	})
 
 	t.Run("works with Consume", func(t *testing.T) {
 		// Arrange
 		data := []string{"apple", "apricot", "banana", "blueberry", "cherry", "coconut"}
-		memStream := MemReader(data, nil)
+		memStream := NewMemStream(data...)
 		GroupStream := Group(memStream, func(s string) rune {
 			return rune(s[0])
 		})
@@ -174,7 +183,6 @@ func TestGroupStream(t *testing.T) {
 			{"cherry", "coconut"},
 		}
 		assert.Equal(t, expected, groups)
-		assert.NoError(t, GroupStream.Close())
 	})
 }
 
@@ -182,7 +190,7 @@ func TestGroupStream(t *testing.T) {
 func ExampleGroup() {
 	// Create a stream from a slice of strings
 	data := []string{"apple", "apricot", "banana", "blueberry", "cherry", "coconut"}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Group by first letter
 	Grouped := Group(stream, func(s string) rune {

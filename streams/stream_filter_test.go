@@ -9,10 +9,10 @@ import (
 func TestFilterStream(t *testing.T) {
 	// Test filtering integers
 	sourceData := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-	source := MemReader(sourceData, nil)
+	source := NewMemStream(sourceData...)
 
 	// Filter even numbers
-	evenFilter := func(n int) bool { return n%2 == 0 }
+	evenFilter := func(_ context.Context, n int) bool { return n%2 == 0 }
 	filtered := Filter(source, evenFilter)
 
 	result, err := Consume(context.Background(), filtered)
@@ -35,10 +35,10 @@ func TestFilterStream(t *testing.T) {
 func TestFilterStreamStrings(t *testing.T) {
 	// Test filtering strings
 	sourceData := []string{"hello", "world", "test", "filter", "stream"}
-	source := MemReader(sourceData, nil)
+	source := NewMemStream(sourceData...)
 
 	// Filter strings with length > 4
-	lengthFilter := func(s string) bool { return len(s) > 4 }
+	lengthFilter := func(_ context.Context, s string) bool { return len(s) > 4 }
 	filtered := Filter(source, lengthFilter)
 
 	result, err := Consume(context.Background(), filtered)
@@ -61,10 +61,10 @@ func TestFilterStreamStrings(t *testing.T) {
 func TestFilterStreamEmpty(t *testing.T) {
 	// Test filtering that results in empty stream
 	sourceData := []int{1, 3, 5, 7, 9}
-	source := MemReader(sourceData, nil)
+	source := NewMemStream(sourceData...)
 
 	// Filter even numbers (none exist)
-	evenFilter := func(n int) bool { return n%2 == 0 }
+	evenFilter := func(_ context.Context, n int) bool { return n%2 == 0 }
 	filtered := Filter(source, evenFilter)
 
 	result, err := Consume(context.Background(), filtered)
@@ -80,10 +80,10 @@ func TestFilterStreamEmpty(t *testing.T) {
 func TestFilterStreamAll(t *testing.T) {
 	// Test filtering that keeps all items
 	sourceData := []int{2, 4, 6, 8, 10}
-	source := MemReader(sourceData, nil)
+	source := NewMemStream(sourceData...)
 
 	// Filter even numbers (all are even)
-	evenFilter := func(n int) bool { return n%2 == 0 }
+	evenFilter := func(_ context.Context, n int) bool { return n%2 == 0 }
 	filtered := Filter(source, evenFilter)
 
 	result, err := Consume(context.Background(), filtered)
@@ -105,14 +105,14 @@ func TestFilterStreamAll(t *testing.T) {
 func TestFilterStreamChaining(t *testing.T) {
 	// Test chaining filter with mapper
 	sourceData := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-	source := MemReader(sourceData, nil)
+	source := NewMemStream(sourceData...)
 
 	// First filter even numbers
-	evenFilter := func(n int) bool { return n%2 == 0 }
+	evenFilter := func(_ context.Context, n int) bool { return n%2 == 0 }
 	filtered := Filter(source, evenFilter)
 
 	// Then map to double the values
-	doubler := func(n int) int { return n * 2 }
+	doubler := func(_ context.Context, n int) int { return n * 2 }
 	mapped := Map(filtered, doubler)
 
 	result, err := Consume(context.Background(), mapped)
@@ -133,21 +133,21 @@ func TestFilterStreamChaining(t *testing.T) {
 }
 
 func TestFilterStreamInterface(t *testing.T) {
-	// Test that FilterStream implements ReadStream interface
-	var _ ReadStream[int] = &FilterStream[int]{}
+	// Test that Filter returns ReadStream interface
+	var _ ReadStream[int] = Filter[int](NewMemStream[int](), nil)
 }
 
 func TestFilterStreamIterator(t *testing.T) {
-	// Test using FilterStream with iterator
+	// Test using Filter with iterator
 	sourceData := []int{1, 2, 3, 4, 5}
-	source := MemReader(sourceData, nil)
+	source := NewMemStream(sourceData...)
 
 	// Filter odd numbers
-	oddFilter := func(n int) bool { return n%2 == 1 }
-	filtered := Filter(source, oddFilter).(*FilterStream[int])
+	oddFilter := func(_ context.Context, n int) bool { return n%2 == 1 }
+	filtered := Filter(source, oddFilter)
 
 	var result []int
-	for value := range filtered.Iter(context.Background()) {
+	for value := range Iter(context.Background(), filtered) {
 		result = append(result, value)
 	}
 
@@ -167,10 +167,10 @@ func TestFilterStreamIterator(t *testing.T) {
 func ExampleFilter() {
 	// Create a stream from a slice of integers
 	data := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Filter to keep only even numbers
-	evenStream := Filter(stream, func(n int) bool {
+	evenStream := Filter(stream, func(_ context.Context, n int) bool {
 		return n%2 == 0
 	})
 

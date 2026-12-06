@@ -2,121 +2,128 @@ package streams
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"testing"
 
-	"errors"
-
-	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestBatchStream(t *testing.T) {
+var errTestBatch = errors.New("src failed")
+
+func TestBatch(t *testing.T) {
 	type testCase struct {
-		name            string
-		inputItems      []int
-		inputErr        error
-		batchSize       int
-		expectedBatches [][]int
-		expectedErr     error
+		name      string
+		n         int
+		input     [][]int
+		err       error
+		wantItems [][]int
+		wantErr   error
 	}
-
-	var (
-		errStream  = errors.New("stream error")
-		errNoItems = errors.New("no items and error")
-	)
-
-	testCases := []testCase{
+	tests := []testCase{
 		{
-			name:            "Empty input",
-			inputItems:      []int{},
-			batchSize:       3,
-			expectedBatches: [][]int{},
-			expectedErr:     nil,
+			name:      "yields once the accumulated items reach n",
+			n:         3,
+			input:     [][]int{{1}, {2}, {3}, {4}, {5}, {6}},
+			wantItems: [][]int{{1, 2, 3}, {4, 5, 6}},
 		},
 		{
-			name:            "Fewer than batchSize",
-			inputItems:      []int{1, 2},
-			batchSize:       3,
-			expectedBatches: [][]int{{1, 2}},
-			expectedErr:     nil,
+			name:      "never splits an input slice",
+			n:         3,
+			input:     [][]int{{1, 2}, {3, 4, 5}},
+			wantItems: [][]int{{1, 2, 3, 4, 5}},
 		},
 		{
-			name:            "Exactly one batch",
-			inputItems:      []int{1, 2, 3},
-			batchSize:       3,
-			expectedBatches: [][]int{{1, 2, 3}},
-			expectedErr:     nil,
+			name:      "yields an input slice larger than n whole",
+			n:         2,
+			input:     [][]int{{1, 2, 3}},
+			wantItems: [][]int{{1, 2, 3}},
 		},
 		{
-			name:            "Multiple full batches",
-			inputItems:      []int{1, 2, 3, 4, 5, 6},
-			batchSize:       3,
-			expectedBatches: [][]int{{1, 2, 3}, {4, 5, 6}},
-			expectedErr:     nil,
+			name:      "an empty slice flushes what is accumulated",
+			n:         10,
+			input:     [][]int{{1}, {2}, nil, {3}},
+			wantItems: [][]int{{1, 2}, {3}},
 		},
 		{
-			name:            "Multiple batches with a remainder",
-			inputItems:      []int{1, 2, 3, 4, 5},
-			batchSize:       3,
-			expectedBatches: [][]int{{1, 2, 3}, {4, 5}},
-			expectedErr:     nil,
+			name:      "an empty slice with nothing accumulated yields nothing and keeps reading",
+			n:         2,
+			input:     [][]int{nil, {}, {1, 2}, nil, nil},
+			wantItems: [][]int{{1, 2}},
 		},
 		{
-			name:            "Error scenario at end",
-			inputItems:      []int{1, 2, 3},
-			batchSize:       2,
-			expectedBatches: [][]int{{1, 2}, {3}},
-			inputErr:        errStream,
-			// Since the error occurs after consuming first 2 items, the second Next will return false, and Err should reflect the error.
-			expectedErr: errStream,
+			name:      "yields the remainder when src ends",
+			n:         10,
+			input:     [][]int{{1}, {2}},
+			wantItems: [][]int{{1, 2}},
 		},
 		{
-			name:            "Error scenario with no items returned",
-			inputItems:      []int{},
-			batchSize:       2,
-			inputErr:        errNoItems,
-			expectedBatches: [][]int{},
-			expectedErr:     errNoItems,
+			name:      "yields the remainder before ending with the error of src",
+			n:         10,
+			input:     [][]int{{1}, {2}},
+			err:       errTestBatch,
+			wantItems: [][]int{{1, 2}},
+			wantErr:   errTestBatch,
+		},
+		{
+			name:    "ends with the error of src when nothing is accumulated",
+			n:       10,
+			input:   [][]int{nil},
+			err:     errTestBatch,
+			wantErr: errTestBatch,
+		},
+		{
+			name:      "n below 1 yields every non-empty slice as is",
+			n:         0,
+			input:     [][]int{{1}, nil, {2, 3}},
+			wantItems: [][]int{{1}, {2, 3}},
+		},
+		{
+			name:      "a negative n yields every non-empty slice as is",
+			n:         -4,
+			input:     [][]int{{1}, {2, 3}},
+			wantItems: [][]int{{1}, {2, 3}},
 		},
 	}
-
-	for _, tc := range testCases {
+	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			mem := MemReader(tc.inputItems, tc.inputErr)
-			batch := Batch(mem, tc.batchSize)
+			t.Parallel()
+			// Arrange
+			stream := Batch(NewMemStream(tc.input...).FailWith(tc.err), tc.n)
 
-			gotBatches := make([][]int, 0)
+			// Act
+			items := Collect(t.Context(), stream)
 
-			for batch.Next(context.Background()) {
-				gotBatch := batch.Data()
-				// make a copy to avoid aliasing issues in subsequent loops
-				gotBatches = append(gotBatches, gotBatch)
-			}
-			gotErr := batch.Err()
-
-			assert.ErrorIs(t, gotErr, tc.expectedErr)
-			assert.Equal(t, tc.expectedBatches, gotBatches)
+			// Assert
+			require.Equal(t, tc.wantItems, items)
+			require.ErrorIs(t, stream.Err(), tc.wantErr)
 		})
 	}
-}
 
-// ExampleBatch demonstrates grouping stream elements into batches.
-func ExampleBatch() {
-	// Create a stream from a slice of integers
-	data := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-	stream := MemReader(data, nil)
+	t.Run("ends with the context error when cancelled before any item", func(t *testing.T) {
+		t.Parallel()
+		// Arrange
+		stream := Batch(NewMemStream([]int{1}, []int{2}), 10)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
 
-	// Group into batches of 3
-	batchStream := Batch(stream, 3)
+		// Act
+		items := Collect(ctx, stream)
 
-	// Collect the results
-	result, _ := Consume(context.Background(), batchStream)
-	for i, batch := range result {
-		fmt.Printf("Batch %d: %v\n", i+1, batch)
-	}
-	// Output:
-	// Batch 1: [1 2 3]
-	// Batch 2: [4 5 6]
-	// Batch 3: [7 8 9]
-	// Batch 4: [10]
+		// Assert
+		require.Empty(t, items)
+		require.ErrorIs(t, stream.Err(), context.Canceled)
+	})
+
+	t.Run("a further Next after the end returns false", func(t *testing.T) {
+		t.Parallel()
+		// Arrange
+		stream := Batch(NewMemStream([]int{1}), 10)
+		require.Equal(t, [][]int{{1}}, Collect(t.Context(), stream))
+
+		// Act
+		next := stream.Next(t.Context())
+
+		// Assert
+		require.False(t, next)
+	})
 }

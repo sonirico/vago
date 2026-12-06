@@ -1,47 +1,36 @@
 package streams
 
-import (
-	"context"
-	"iter"
-)
+import "context"
 
-type StreamChannel[T any] struct {
-	ch      <-chan T
-	current T
-	err     error
-}
-
+// Channel returns a ReadStream over ch, exhausted when ch closes. Each reader
+// goroutine holds its own Channel over the same ch; ChannelWriter is its dual.
 func Channel[T any](ch <-chan T) ReadStream[T] {
-	return &StreamChannel[T]{
-		ch: ch,
-	}
+	return &channelStream[T]{ch: ch}
 }
 
-func (s *StreamChannel[T]) Next(ctx context.Context) bool {
+type channelStream[T any] struct {
+	ch   <-chan T
+	data T
+	err  error
+}
+
+func (s *channelStream[T]) Next(ctx context.Context) bool {
+	if s.err != nil {
+		return false
+	}
 	select {
+	case item, ok := <-s.ch:
+		if !ok {
+			return false
+		}
+		s.data = item
+		return true
 	case <-ctx.Done():
 		s.err = ctx.Err()
 		return false
-	case v, ok := <-s.ch:
-		s.current = v
-		return ok
 	}
 }
 
-func (s *StreamChannel[T]) Data() T {
-	return s.current
-}
+func (s *channelStream[T]) Data() T { return s.data }
 
-func (s *StreamChannel[T]) Err() error {
-	return s.err
-}
-
-func (s *StreamChannel[T]) Close() error {
-	return nil
-}
-
-func (s *StreamChannel[T]) Iter(ctx context.Context) iter.Seq[T] {
-	return Iter(ctx, s)
-}
-
-var _ ReadStream[any] = new(StreamChannel[any])
+func (s *channelStream[T]) Err() error { return s.err }

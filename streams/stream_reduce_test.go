@@ -61,7 +61,7 @@ func TestReduce(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			stream := MemReader(tc.data, nil)
+			stream := NewMemStream(tc.data...)
 			result, err := Reduce(context.Background(), stream, tc.fn, tc.initial)
 
 			if tc.wantErr {
@@ -75,7 +75,7 @@ func TestReduce(t *testing.T) {
 }
 
 func TestReduceWithError(t *testing.T) {
-	stream := MemReader([]int{1, 2, 3}, errors.New("stream error"))
+	stream := NewMemStream([]int{1, 2, 3}...).FailWith(errors.New("stream error"))
 	_, err := Reduce(context.Background(), stream, func(acc, n int) int { return acc + n }, 0)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "stream error")
@@ -128,7 +128,7 @@ func TestReduceSlice(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			stream := MemReader(tc.data, nil)
+			stream := NewMemStream(tc.data...)
 			result, err := ReduceSlice(context.Background(), stream, tc.fn)
 
 			if tc.wantErr {
@@ -142,7 +142,7 @@ func TestReduceSlice(t *testing.T) {
 }
 
 func TestReduceSliceWithError(t *testing.T) {
-	stream := MemReader([]string{"a", "b"}, errors.New("slice error"))
+	stream := NewMemStream([]string{"a", "b"}...).FailWith(errors.New("slice error"))
 	_, err := ReduceSlice(context.Background(), stream, func(acc []string, item string) []string {
 		return append(acc, item)
 	})
@@ -204,7 +204,7 @@ func TestReduceMap(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			stream := MemReader(tc.data, nil)
+			stream := NewMemStream(tc.data...)
 			result, err := ReduceMap(context.Background(), stream, tc.fn)
 
 			if tc.wantErr {
@@ -218,7 +218,7 @@ func TestReduceMap(t *testing.T) {
 }
 
 func TestReduceMapWithError(t *testing.T) {
-	stream := MemReader([]string{"a", "b"}, errors.New("map error"))
+	stream := NewMemStream([]string{"a", "b"}...).FailWith(errors.New("map error"))
 	_, err := ReduceMap(context.Background(), stream, func(acc map[string]int, word string) map[string]int {
 		acc[word]++
 		return acc
@@ -234,7 +234,7 @@ func ExampleReduce() {
 	lines := Lines(reader)
 
 	// Convert strings to numbers and sum them
-	sum, _ := Reduce(context.Background(), Map(lines, func(s string) int {
+	sum, _ := Reduce(context.Background(), Map(lines, func(_ context.Context, s string) int {
 		n, _ := strconv.Atoi(s)
 		return n
 	}), func(acc, n int) int {

@@ -68,18 +68,16 @@ func TestLines(t *testing.T) {
 	}
 }
 
-func TestLinesClose(t *testing.T) {
-	reader := strings.NewReader("line1\nline2\n")
-	stream := Lines(reader)
+func TestLinesContextCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	stream := Lines(strings.NewReader("line1\nline2\n"))
 
-	// Read first line
-	assert.True(t, stream.Next(context.Background()), "expected to read first line")
+	assert.True(t, stream.Next(ctx), "expected to read first line")
+	cancel()
 
-	// Close the stream
-	assert.NoError(t, stream.Close(), "unexpected error closing stream")
-
-	// Try to read next line (should fail)
-	assert.False(t, stream.Next(context.Background()), "expected stream to be closed")
+	assert.False(t, stream.Next(ctx), "expected stream to stop once ctx is done")
+	assert.ErrorIs(t, stream.Err(), context.Canceled)
+	assert.False(t, stream.Next(context.Background()), "expected stream to stay ended")
 }
 
 // ExampleLines demonstrates reading lines from a string.

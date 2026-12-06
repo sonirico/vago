@@ -3448,11 +3448,11 @@ Package streams provides interfaces and types for reading and writing streams of
 
 ### Functions
 
-- [Batch](#streams-batch)
 - [CSV](#streams-csv)
 - [CSVTransform](#streams-csvtransform)
 - [CSVTransform_tabSeparated](#streams-csvtransform_tabseparated)
-- [ConsumeErrSkip](#streams-consumeerrskip)
+- [Channel](#streams-channel)
+- [Chunk](#streams-chunk)
 - [DB](#streams-db)
 - [Filter](#streams-filter)
 - [FilterMap](#streams-filtermap)
@@ -3463,7 +3463,6 @@ Package streams provides interfaces and types for reading and writing streams of
 - [JSONTransform](#streams-jsontransform)
 - [Lines](#streams-lines)
 - [Map](#streams-map)
-- [MemWriter](#streams-memwriter)
 - [Multicast](#streams-multicast)
 - [Pipe](#streams-pipe)
 - [PipeCSV](#streams-pipecsv)
@@ -3471,45 +3470,10 @@ Package streams provides interfaces and types for reading and writing streams of
 - [PipeJSONEachRow](#streams-pipejsoneachrow)
 - [Reader](#streams-reader)
 - [Reduce](#streams-reduce)
+- [NewMemSink](#streams-newmemsink)
 - [ReduceMap](#streams-reducemap)
 - [ReduceSlice](#streams-reduceslice)
 - [WriteAll](#streams-writeall)
-
-#### streams Batch
-
-ExampleBatch demonstrates grouping stream elements into batches.
-
-
-<details><summary>Code</summary>
-
-```go
-func ExampleBatch() {
-	// Create a stream from a slice of integers
-	data := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-	stream := MemReader(data, nil)
-
-	// Group into batches of 3
-	batchStream := Batch(stream, 3)
-
-	// Collect the results
-	result, _ := Consume(context.Background(), batchStream)
-	for i, batch := range result {
-		fmt.Printf("Batch %d: %v\n", i+1, batch)
-	}
-	// Output:
-	// Batch 1: [1 2 3]
-	// Batch 2: [4 5 6]
-	// Batch 3: [7 8 9]
-	// Batch 4: [10]
-}
-```
-
-</details>
-
-
-[⬆️ Back to Top](#table-of-contents)
-
----
 
 #### streams CSV
 
@@ -3565,7 +3529,7 @@ func ExampleCSVTransform() {
 		{ID: 2, Name: "Bob Smith", Department: "Marketing", Salary: 65000.00},
 		{ID: 3, Name: "Charlie Brown", Department: "Engineering", Salary: 80000.00},
 	}
-	stream := MemReader(employees, nil)
+	stream := NewMemStream(employees...)
 
 	// Transform to CSV with comma separator
 	transform := CSVTransform(stream, CSVSeparatorComma)
@@ -3602,7 +3566,7 @@ func ExampleCSVTransform_tabSeparated() {
 		{SKU: "MOUSE-002", Name: "Wireless Mouse", Price: 49.99},
 		{SKU: "KEYBOARD-003", Name: "Mechanical Keyboard", Price: 129.99},
 	}
-	stream := MemReader(products, nil)
+	stream := NewMemStream(products...)
 
 	// Transform to CSV with tab separator
 	transform := CSVTransform(stream, CSVSeparatorTab)
@@ -3623,51 +3587,73 @@ func ExampleCSVTransform_tabSeparated() {
 
 ---
 
-#### streams ConsumeErrSkip
+#### streams Channel
 
-ExampleConsumeErrSkip demonstrates consuming a stream while skipping errors.
+ExampleChannel demonstrates reading values from a channel.
 
 
 <details><summary>Code</summary>
 
 ```go
-func ExampleConsumeErrSkip() {
-	// Create a filter stream that may produce errors
-	reader := strings.NewReader("1\n2\ninvalid\n4\n5")
-	numbersStream := Lines(reader)
+func ExampleChannel() {
+	// Create a channel and send data to it
+	ch := make(chan int, 3)
+	ch <- 10
+	ch <- 20
+	ch <- 30
+	close(ch)
 
-	// Create a filter that converts strings to numbers (may fail)
-	filterStream := FilterMap(numbersStream, func(s string) (int, bool) {
-		// Simulate conversion that might fail
-		if s == "invalid" {
-			return 0, false // This will be skipped
-		}
-		// Simple conversion for demonstration
-		switch s {
-		case "1":
-			return 1, true
-		case "2":
-			return 2, true
-		case "4":
-			return 4, true
-		case "5":
-			return 5, true
-		default:
-			return 0, false
-		}
-	})
-
-	// Consume all valid numbers, skipping errors
-	numbers := ConsumeErrSkip(context.Background(), filterStream)
-
-	fmt.Printf("Valid numbers: %v\n", numbers)
+	// Create a stream from the channel
+	stream := Channel[int](ch)
 
 	// Output:
-	// Valid numbers: [1 2 4 5]
+	// 10
+	// 20
+	// 30
 }
 ```
 
 </details>
+
+
+[⬆️ Back to Top](#table-of-contents)
+
+---
+
+#### streams Chunk
+
+ExampleChunk demonstrates grouping stream elements into chunks of a fixed size.
+
+
+<details><summary>Code</summary>
+
+```go
+func ExampleChunk() {
+	// Create a stream from a slice of integers
+	data := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
+	stream := NewMemStream(data...)
+
+	// Group into chunks of 3
+	chunkStream := Chunk(stream, 3)
+
+	// Collect the results
+	result, _ := Consume(context.Background(), chunkStream)
+	for i, chunk := range result {
+		fmt.Printf("Chunk %d: %v\n", i+1, chunk)
+	}
+	// Output:
+	// Chunk 1: [1 2 3]
+	// Chunk 2: [4 5 6]
+	// Chunk 3: [7 8 9]
+	// Chunk 4: [10]
+}
+```
+
+</details>
+	// Process all values from the channel
+	for stream.Next(context.Background()) {
+		fmt.Println(stream.Data())
+	}
 
 
 [⬆️ Back to Top](#table-of-contents)
@@ -3733,10 +3719,10 @@ ExampleFilter demonstrates filtering a stream of integers to keep only even numb
 func ExampleFilter() {
 	// Create a stream from a slice of integers
 	data := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Filter to keep only even numbers
-	evenStream := Filter(stream, func(n int) bool {
+	evenStream := Filter(stream, func(_ context.Context, n int) bool {
 		return n%2 == 0
 	})
 
@@ -3756,7 +3742,7 @@ func ExampleFilter() {
 
 #### streams FilterMap
 
-ExampleFilterMap demonstrates filtering and transforming in a single operation.
+ExampleFilterMap demonstrates filtering and transforming elements in a single step.
 
 
 <details><summary>Code</summary>
@@ -3765,10 +3751,10 @@ ExampleFilterMap demonstrates filtering and transforming in a single operation.
 func ExampleFilterMap() {
 	// Create a stream from a slice of integers
 	data := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Filter even numbers and convert them to strings
-	evenStrings := FilterMap(stream, func(n int) (string, bool) {
+	evenStrings := FilterMap(stream, func(_ context.Context, n int) (string, bool) {
 		if n%2 == 0 {
 			return strconv.Itoa(n), true
 		}
@@ -3800,7 +3786,7 @@ ExampleFlatten demonstrates flattening a stream of slices.
 func ExampleFlatten() {
 	// Create a stream from a slice of slices
 	data := [][]int{{1, 2}, {3, 4, 5}, {6}, {7, 8, 9}}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Flatten the slices
 	flattened := Flatten(stream)
@@ -3830,7 +3816,7 @@ ExampleGroup demonstrates grouping consecutive items with the same key.
 func ExampleGroup() {
 	// Create a stream from a slice of strings
 	data := []string{"apple", "apricot", "banana", "blueberry", "cherry", "coconut"}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Group by first letter
 	Grouped := Group(stream, func(s string) rune {
@@ -3921,7 +3907,7 @@ func ExampleJSONEachRowTransform() {
 		{Timestamp: "2025-06-28T10:01:00Z", Level: "WARN", Message: "High memory usage detected"},
 		{Timestamp: "2025-06-28T10:02:00Z", Level: "ERROR", Message: "Database connection failed"},
 	}
-	stream := MemReader(logs, nil)
+	stream := NewMemStream(logs...)
 
 	// Transform to JSON lines format and write to stdout
 	transform := JSONEachRowTransform(stream)
@@ -3962,7 +3948,7 @@ func ExampleJSONTransform() {
 		{ID: 2, Name: "Bob"},
 		{ID: 3, Name: "Charlie"},
 	}
-	stream := MemReader(people, nil)
+	stream := NewMemStream(people...)
 
 	// Transform to JSON and write to stdout
 	transform := JSONTransform(stream)
@@ -4021,10 +4007,10 @@ ExampleMap demonstrates transforming elements in a stream.
 func ExampleMap() {
 	// Create a stream from a slice of integers
 	data := []int{1, 2, 3, 4, 5}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Transform integers to their string representation
-	stringStream := Map(stream, func(n int) string {
+	stringStream := Map(stream, func(_ context.Context, n int) string {
 		return fmt.Sprintf("number_%d", n)
 	})
 
@@ -4032,42 +4018,6 @@ func ExampleMap() {
 	result, _ := Consume(context.Background(), stringStream)
 	fmt.Println(result)
 	// Output: [number_1 number_2 number_3 number_4 number_5]
-}
-```
-
-</details>
-
-
-[⬆️ Back to Top](#table-of-contents)
-
----
-
-#### streams MemWriter
-
-ExampleMemWriter demonstrates writing items to memory.
-
-
-<details><summary>Code</summary>
-
-```go
-func ExampleMemWriter() {
-	// Create a memory writer for strings
-	writer := MemWriter[string]()
-
-	// Write some items
-	items := []string{"hello", "world", "from", "memory"}
-	for _, item := range items {
-		writer.Write(context.Background(), item)
-	}
-
-	// Get all items
-	result := writer.Items()
-
-	fmt.Printf("Items written: %d\n", len(result))
-	fmt.Printf("Items: %v\n", result)
-	// Output:
-	// Items written: 4
-	// Items: [hello world from memory]
 }
 ```
 
@@ -4091,25 +4041,21 @@ func ExampleMulticast() {
 	reader := strings.NewReader("1\n2\n3\n4\n5")
 	source := Lines(reader)
 
-	// Create two memory writers to collect data separately
-	dest1 := MemWriter[string]()
-	dest2 := MemWriter[string]()
+	// Create two memory sinks to collect data separately
+	dest1 := NewMemSink[string]()
+	dest2 := NewMemSink[string]()
 
 	// Multicast the stream to both destinations
-	counts, err := Multicast(context.Background(), source, dest1, dest2)
+	err := Multicast(context.Background(), source, dest1, dest2)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return
 	}
 
-	fmt.Printf("Written to dest1: %d items\n", counts[0])
-	fmt.Printf("Written to dest2: %d items\n", counts[1])
 	fmt.Printf("Dest1 data: %v\n", dest1.Items())
 	fmt.Printf("Dest2 data: %v\n", dest2.Items())
 
 	// Output:
-	// Written to dest1: 5 items
-	// Written to dest2: 5 items
 	// Dest1 data: [1 2 3 4 5]
 	// Dest2 data: [1 2 3 4 5]
 }
@@ -4124,6 +4070,45 @@ func ExampleMulticast() {
 
 #### streams Pipe
 
+[⬆️ Back to Top](#table-of-contents)
+
+---
+
+#### streams NewMemSink
+
+ExampleNewMemSink demonstrates writing items to memory.
+
+
+<details><summary>Code</summary>
+
+```go
+func ExampleNewMemSink() {
+	// Create a memory writer for strings
+	writer := NewMemSink[string]()
+
+	// Write some items
+	items := []string{"hello", "world", "from", "memory"}
+	for _, item := range items {
+		if err := writer.Write(context.Background(), item); err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+	}
+
+	// Get all items
+	result := writer.Items()
+
+	fmt.Printf("Items written: %d\n", len(result))
+	fmt.Printf("Items: %v\n", result)
+	// Output:
+	// Items written: 4
+	// Items: [hello world from memory]
+}
+```
+
+</details>
+
+
 ExamplePipe demonstrates piping data from one stream to another.
 
 
@@ -4133,18 +4118,20 @@ ExamplePipe demonstrates piping data from one stream to another.
 func ExamplePipe() {
 	// Create a source stream
 	data := []string{"hello", "world", "from", "streams"}
-	source := MemReader(data, nil)
+	source := NewMemStream(data...)
 
 	// Create a destination
-	dest := MemWriter[string]()
+	dest := NewMemSink[string]()
 
 	// Pipe data from source to destination
-	bytesWritten, _ := Pipe(context.Background(), source, dest)
+	err := Pipe(context.Background(), source, dest)
+	if err != nil {
+		fmt.Printf("Error: %v\n", err)
+		return
+	}
 
-	fmt.Printf("Items written: %d\n", bytesWritten)
 	fmt.Printf("Items: %v\n", dest.Items())
 	// Output:
-	// Items written: 4
 	// Items: [hello world from streams]
 }
 ```
@@ -4170,7 +4157,7 @@ func ExamplePipeCSV() {
 		{ID: 101, Name: "Diana Prince", Department: "Legal", Salary: 90000.00},
 		{ID: 102, Name: "Clark Kent", Department: "Journalism", Salary: 55000.00},
 	}
-	stream := MemReader(employees, nil)
+	stream := NewMemStream(employees...)
 
 	// Use PipeCSV to write directly to stdout with comma separator
 	rowsWritten, err := PipeCSV(context.Background(), stream, os.Stdout, CSVSeparatorComma)
@@ -4216,7 +4203,7 @@ func ExamplePipeJSON() {
 		{ID: 1, Name: "Laptop", Price: 999.99},
 		{ID: 2, Name: "Mouse", Price: 29.99},
 	}
-	stream := MemReader(products, nil)
+	stream := NewMemStream(products...)
 
 	// Use PipeJSON to write directly to stdout
 	bytesWritten, err := PipeJSON(context.Background(), stream, os.Stdout)
@@ -4261,7 +4248,7 @@ func ExamplePipeJSONEachRow() {
 		{Name: "memory_usage", Value: 1024, Unit: "MB"},
 		{Name: "disk_usage", Value: 75.2, Unit: "percent"},
 	}
-	stream := MemReader(metrics, nil)
+	stream := NewMemStream(metrics...)
 
 	// Use PipeJSONEachRow to write to stdout
 	bytesWritten, err := PipeJSONEachRow(context.Background(), stream, os.Stdout)
@@ -4337,7 +4324,7 @@ func ExampleReduce() {
 	lines := Lines(reader)
 
 	// Convert strings to numbers and sum them
-	sum, _ := Reduce(context.Background(), Map(lines, func(s string) int {
+	sum, _ := Reduce(context.Background(), Map(lines, func(_ context.Context, s string) int {
 		n, _ := strconv.Atoi(s)
 		return n
 	}), func(acc, n int) int {
@@ -4442,20 +4429,18 @@ func ExampleWriteAll() {
 	// Create data to write
 	data := []string{"hello", "world", "streams"}
 
-	// Create a memory writer
-	writer := MemWriter[string]()
+	// Create a memory sink
+	writer := NewMemSink[string]()
 
 	// Write all data
-	bytesWritten, err := WriteAll(context.Background(), writer, data)
+	err := WriteAll(context.Background(), writer, data)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return
 	}
 
-	fmt.Printf("Bytes written: %d\n", bytesWritten)
 	fmt.Printf("Items: %v\n", writer.Items())
 	// Output:
-	// Bytes written: 3
 	// Items: [hello world streams]
 }
 ```
