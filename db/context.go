@@ -32,7 +32,7 @@ func (r RepoContext) Querier() Querier {
 // AfterCommit adds a callback function to the queue that will be executed
 // after a database transaction has been executed successfully.
 //
-// IMPORTANT: Only valid for DoWithTx().
+// IMPORTANT: Only valid for DoTx().
 func (r *RepoContext) AfterCommit(fn AfterCommitCallbackFn) {
 	r.afterCommitCbs = append(r.afterCommitCbs, fn)
 }
@@ -40,7 +40,7 @@ func (r *RepoContext) AfterCommit(fn AfterCommitCallbackFn) {
 // AfterCommitDo adds a callback function to the queue that will be executed
 // after a database transaction has been executed successfully.
 //
-// IMPORTANT: Only valid for DoWithTx().
+// IMPORTANT: Only valid for DoTx().
 func (r *RepoContext) AfterCommitDo(fn func(Context)) {
 	r.afterCommitDoCbs = append(r.afterCommitDoCbs, fn)
 }

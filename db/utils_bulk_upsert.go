@@ -4,17 +4,22 @@ import (
 	"fmt"
 	"strings"
 
-	"errors"
-
 	"github.com/sonirico/vago/slices"
 )
 
 // BulkUpsertSQL returns the SQL statement and arguments for a bulk upsert (insert or update on conflict).
+//
+// It returns ErrEmptyBulk for no rows, and ErrRowShape for a row whose columns differ from the
+// first row's, or whose value count differs from its column count.
 func BulkUpsertSQL(
-	rows BulkableRanger,
+	rows UpsertableRanger,
 	tableName string,
 	updateOnConflict bool,
-) (string, []any, error) {
+) (Statement, error) {
+	if rows.Len() < 1 {
+		return Statement{}, ErrEmptyBulk
+	}
+
 	var (
 		row             = rows.Get(0)
 		pk              = row.PK()
@@ -35,7 +40,7 @@ func BulkUpsertSQL(
 
 	if len(uniqueKeys) == 0 && !includePK {
 		// Return error wraping NoUniqueConstraintError
-		return "", nil, fmt.Errorf("failed to create bulk upser for %s %w",
+		return Statement{}, fmt.Errorf("failed to create bulk upser for %s %w",
 			tableName, NoUniqueConstraintError)
 	}
 
@@ -47,11 +52,16 @@ func BulkUpsertSQL(
 
 	tpl := createTemplate(upsertColsCount)
 
-	rows.Range(func(bulkable Bulkable) {
+	for i := 0; i < rows.Len(); i++ {
+		upsertable := rows.Get(i)
+		if err := checkRowShape(cols, upsertable, i); err != nil {
+			return Statement{}, err
+		}
+
 		placeholders, cursor = interpolateTemplate(tpl, upsertColsCount, cursor)
 		valuePlaceholders = append(valuePlaceholders, placeholders)
-		args = append(args, bulkable.Row()...)
-	})
+		args = append(args, upsertable.Row()...)
+	}
 
 	slices.Range(cols, func(col string, _ int) bool {
 		if slices.Includes(pk, col) && !includePK {
@@ -74,7 +84,7 @@ func BulkUpsertSQL(
 		)
 	}
 
-	stmt := fmt.Sprintf(`
+	query := fmt.Sprintf(`
 		INSERT INTO %s
 		(%s)
 		VALUES
@@ -89,23 +99,18 @@ func BulkUpsertSQL(
 		onConflictStmt,
 		strings.Join(cols, ","),
 	)
-	return stmt, args, nil
+	return Statement{Query: query, Args: args}, nil
 }
 
 // BulkUpsert executes a bulk upsert (insert or update on conflict) operation on the database.
 func BulkUpsert(
-	ctx Context, logger Logger, rows BulkableRanger, tableName string,
+	ctx Context, rows UpsertableRanger, tableName string,
 	updateOnConflict bool,
 ) (Rows, error) {
-	if rows.Len() < 1 {
-		return nil, errors.New("empty rows")
-	}
-
-	query, args, err := BulkUpsertSQL(rows, tableName, updateOnConflict)
+	stmt, err := BulkUpsertSQL(rows, tableName, updateOnConflict)
 	if err != nil {
 		return nil, err
 	}
-	logger.Debugln(query, args)
 
-	return ctx.Querier().QueryContext(ctx, query, args...)
+	return ctx.Querier().QueryContext(ctx, stmt.Query, stmt.Args...)
 }

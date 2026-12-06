@@ -66,20 +66,20 @@ func TestBulkUpdateSQL(t *testing.T) {
 			tableName:    "table",
 			expectedStmt: "",
 			expectedArgs: nil,
-			expectedErr:  assert.AnError, // will check error is not nil
+			expectedErr:  ErrEmptyBulk,
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			stmt, args, err := BulkUpdateSQL(test.rows, test.tableName)
+			stmt, err := BulkUpdateSQL(test.rows, test.tableName)
 			if test.expectedErr == nil {
 				assert.Nil(t, err)
 			} else {
-				assert.NotNil(t, err)
+				assert.ErrorIs(t, err, test.expectedErr)
 			}
-			assert.Equal(t, normalizeSQL(test.expectedStmt), normalizeSQL(stmt))
-			assert.Equal(t, test.expectedArgs, args)
+			assert.Equal(t, normalizeSQL(test.expectedStmt), normalizeSQL(stmt.Query))
+			assert.Equal(t, test.expectedArgs, stmt.Args)
 		})
 	}
 }
@@ -108,7 +108,7 @@ func TestBulkUpdateRangerExternalConstruction(t *testing.T) {
 		{id: 2, value: 200, name: "bar"},
 	}
 
-	stmt, args, err := BulkUpdateSQL(rows, "my_table")
+	stmt, err := BulkUpdateSQL(rows, "my_table")
 
 	assert.NoError(t, err)
 	assert.Equal(t, 2, rows.Len())
@@ -119,9 +119,9 @@ func TestBulkUpdateRangerExternalConstruction(t *testing.T) {
 			FROM (VALUES ($1::int, $2::int, $3::text), ($4::int, $5::int, $6::text)) as bulk_update_tmp(id, value, name)
 			WHERE my_table.id::int = bulk_update_tmp.id::int
 		`),
-		normalizeSQL(stmt),
+		normalizeSQL(stmt.Query),
 	)
-	assert.Equal(t, []any{1, 100, "foo", 2, 200, "bar"}, args)
+	assert.Equal(t, []any{1, 100, "foo", 2, 200, "bar"}, stmt.Args)
 }
 
 // ExampleBulkUpdateSQL demonstrates how to use BulkUpdateSQL to generate an SQL statement for bulk updates.
@@ -138,9 +138,9 @@ func ExampleBulkUpdateSQL() {
 			vals: []any{2, "baz", 200, "qux"},
 		},
 	}
-	query, args, _ := BulkUpdateSQL(rows, "my_table")
-	fmt.Println("SQL:", normalizeSQL(query))
-	fmt.Println("ARGS:", args)
+	stmt, _ := BulkUpdateSQL(rows, "my_table")
+	fmt.Println("SQL:", normalizeSQL(stmt.Query))
+	fmt.Println("ARGS:", stmt.Args)
 	// Output:
 	// SQL: UPDATE my_table SET value = bulk_update_tmp.value::int,name = bulk_update_tmp.name::text FROM (VALUES ($1::int, $2::int, $3::text), ($4::int, $5::int, $6::text)) as bulk_update_tmp(id, value, name) WHERE my_table.id::int = bulk_update_tmp.id::int
 	// ARGS: [1 foo 100 bar 2 baz 200 qux]

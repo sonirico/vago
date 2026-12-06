@@ -3,26 +3,25 @@ package db
 import (
 	"fmt"
 	"strings"
-
-	"errors"
 )
 
 // BulkInsert saves to database the given rows by employing INSERT INTO statements.
 func BulkInsert(
-	ctx Context, logger Logger, rows BulkableRanger, tableName string,
+	ctx Context, rows BulkableRanger, tableName string,
 ) (Rows, error) {
-	stmt, args, err := BulkInsertSQL(rows, tableName)
+	stmt, err := BulkInsertSQL(rows, tableName)
 	if err != nil {
 		return nil, err
 	}
-	logger.Debugln(stmt, args)
-	return ctx.Querier().QueryContext(ctx, stmt, args...)
+	return ctx.Querier().QueryContext(ctx, stmt.Query, stmt.Args...)
 }
 
-// BulkInsertSQL returns the SQL statement and arguments for a bulk insert.
-func BulkInsertSQL(rows BulkableRanger, tableName string) (string, []any, error) {
+// BulkInsertSQL returns the SQL statement and arguments for a bulk insert. It returns
+// ErrEmptyBulk for no rows, and ErrRowShape for a row whose columns differ from the first row's,
+// or whose value count differs from its column count.
+func BulkInsertSQL(rows BulkableRanger, tableName string) (Statement, error) {
 	if rows.Len() < 1 {
-		return "", nil, errors.New("empty rows")
+		return Statement{}, ErrEmptyBulk
 	}
 
 	cols := rows.Get(0).Cols()
@@ -35,13 +34,18 @@ func BulkInsertSQL(rows BulkableRanger, tableName string) (string, []any, error)
 	placeholders := ""
 	tpl := createTemplate(colCount)
 
-	rows.Range(func(bulkable Bulkable) {
+	for i := 0; i < rows.Len(); i++ {
+		bulkable := rows.Get(i)
+		if err := checkRowShape(cols, bulkable, i); err != nil {
+			return Statement{}, err
+		}
+
 		placeholders, cursor = interpolateTemplate(tpl, colCount, cursor)
 		valuePlaceholders = append(valuePlaceholders, placeholders)
 		args = append(args, bulkable.Row()...)
-	})
+	}
 
-	stmt := fmt.Sprintf(`
+	query := fmt.Sprintf(`
 		INSERT INTO %s
 		(%s)
 		VALUES
@@ -50,5 +54,5 @@ func BulkInsertSQL(rows BulkableRanger, tableName string) (string, []any, error)
 		strings.Join(cols, ","),
 		strings.Join(valuePlaceholders, ","),
 	)
-	return stmt, args, nil
+	return Statement{Query: query, Args: args}, nil
 }

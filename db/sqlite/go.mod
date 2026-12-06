@@ -10,7 +10,7 @@ replace github.com/sonirico/vago/db => ../
 
 require (
 	github.com/golang-migrate/migrate/v4 v4.19.1
-	github.com/sonirico/vago/db v0.2.0
+	github.com/sonirico/vago/db v0.3.0
 	github.com/sonirico/vago/lol v0.1.0
 	github.com/stretchr/testify v1.11.1
 	modernc.org/sqlite v1.62.0

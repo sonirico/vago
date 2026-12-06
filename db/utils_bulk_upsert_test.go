@@ -11,7 +11,7 @@ import (
 func TestBulkUpsertSQL(t *testing.T) {
 	tests := []struct {
 		name             string
-		rows             BulkableRanger
+		rows             UpsertableRanger
 		tableName        string
 		updateOnConflict bool
 		expectedStmt     string
@@ -20,7 +20,7 @@ func TestBulkUpsertSQL(t *testing.T) {
 	}{
 		{
 			name: "Upsert (update on conflict) unique key and include pk",
-			rows: BulkRanger[Bulkable]([]Bulkable{
+			rows: UpsertRanger[Upsertable]([]Upsertable{
 				&mockBulkable{
 					PKVal:         []string{"id"},
 					UniqueKeysVal: []string{"unique_key"},
@@ -53,7 +53,7 @@ func TestBulkUpsertSQL(t *testing.T) {
 		},
 		{
 			name: "Upsert (update on conflict) unique key and exclude pk",
-			rows: BulkRanger[Bulkable]([]Bulkable{
+			rows: UpsertRanger[Upsertable]([]Upsertable{
 				&mockBulkable{
 					PKVal:         []string{"id"},
 					UniqueKeysVal: []string{"unique_key"},
@@ -86,7 +86,7 @@ func TestBulkUpsertSQL(t *testing.T) {
 		},
 		{
 			name: "Upsert (update on conflict)  no unique key and include pk",
-			rows: BulkRanger[Bulkable]([]Bulkable{
+			rows: UpsertRanger[Upsertable]([]Upsertable{
 				&mockBulkable{
 					PKVal:         []string{"id"},
 					UniqueKeysVal: []string{},
@@ -119,7 +119,7 @@ func TestBulkUpsertSQL(t *testing.T) {
 		},
 		{
 			name: "Upsert (update on conflict)  no unique key and exclude pk",
-			rows: BulkRanger[Bulkable]([]Bulkable{
+			rows: UpsertRanger[Upsertable]([]Upsertable{
 				&mockBulkable{
 					PKVal:         []string{"id"},
 					UniqueKeysVal: []string{},
@@ -143,7 +143,7 @@ func TestBulkUpsertSQL(t *testing.T) {
 		},
 		{
 			name: "Upsert (ignore on conflict) unique key and include pk",
-			rows: BulkRanger[Bulkable]([]Bulkable{
+			rows: UpsertRanger[Upsertable]([]Upsertable{
 				&mockBulkable{
 					PKVal:         []string{"id"},
 					UniqueKeysVal: []string{"unique_key"},
@@ -167,7 +167,7 @@ func TestBulkUpsertSQL(t *testing.T) {
 		},
 		{
 			name: "Upsert (ignore on conflict) unique key and exclude pk",
-			rows: BulkRanger[Bulkable]([]Bulkable{
+			rows: UpsertRanger[Upsertable]([]Upsertable{
 				&mockBulkable{
 					PKVal:         []string{"id"},
 					UniqueKeysVal: []string{"unique_key"},
@@ -198,7 +198,7 @@ func TestBulkUpsertSQL(t *testing.T) {
 		},
 		{
 			name: "Upsert (ignore on conflict)  no unique key and include pk",
-			rows: BulkRanger[Bulkable]([]Bulkable{
+			rows: UpsertRanger[Upsertable]([]Upsertable{
 				&mockBulkable{
 					PKVal:         []string{"id"},
 					UniqueKeysVal: []string{},
@@ -229,7 +229,7 @@ func TestBulkUpsertSQL(t *testing.T) {
 		},
 		{
 			name: "Upsert (ignore on conflict)  no unique key and exclude pk",
-			rows: BulkRanger[Bulkable]([]Bulkable{
+			rows: UpsertRanger[Upsertable]([]Upsertable{
 				&mockBulkable{
 					PKVal:         []string{"id"},
 					UniqueKeysVal: []string{},
@@ -251,11 +251,33 @@ func TestBulkUpsertSQL(t *testing.T) {
 			expectedStmt:     "",
 			expectedArgs:     nil,
 		},
+		{
+			name:             "Empty rows returns ErrEmptyBulk",
+			rows:             UpsertRanger[Upsertable]([]Upsertable{}),
+			tableName:        "my_table",
+			updateOnConflict: true,
+			expectedErr:      ErrEmptyBulk,
+		},
+		{
+			name: "Row with fewer values than columns returns ErrRowShape",
+			rows: UpsertRanger[Upsertable]([]Upsertable{
+				&mockBulkable{
+					PKVal:         []string{"id"},
+					UniqueKeysVal: []string{"unique_key"},
+					IncludePKVal:  true,
+					ColsVal:       []string{"id", "unique_key"},
+					RowVal:        []any{1},
+				},
+			}),
+			tableName:        "my_table",
+			updateOnConflict: true,
+			expectedErr:      ErrRowShape,
+		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			stmt, args, err := BulkUpsertSQL(
+			stmt, err := BulkUpsertSQL(
 				test.rows,
 				test.tableName,
 				test.updateOnConflict,
@@ -268,15 +290,15 @@ func TestBulkUpsertSQL(t *testing.T) {
 			}
 
 			// Normaliza el SQL antes de comparar
-			assert.Equal(t, normalizeSQL(test.expectedStmt), normalizeSQL(stmt))
-			assert.Equal(t, test.expectedArgs, args)
+			assert.Equal(t, normalizeSQL(test.expectedStmt), normalizeSQL(stmt.Query))
+			assert.Equal(t, test.expectedArgs, stmt.Args)
 		})
 	}
 }
 
 // Example for BulkUpsertSQL with update on conflict clause
 func ExampleBulkUpsertSQL() {
-	rows := BulkRanger[Bulkable]([]Bulkable{
+	rows := UpsertRanger[Upsertable]([]Upsertable{
 		&mockBulkable{
 			PKVal:         []string{"id"},
 			UniqueKeysVal: []string{"unique_key"},
@@ -286,16 +308,16 @@ func ExampleBulkUpsertSQL() {
 		},
 	})
 	onConflictUpdate := false
-	query, args, _ := BulkUpsertSQL(rows, "my_table", onConflictUpdate)
-	fmt.Println("SQL:", normalizeSQL(query))
-	fmt.Println("ARGS:", args)
+	stmt, _ := BulkUpsertSQL(rows, "my_table", onConflictUpdate)
+	fmt.Println("SQL:", normalizeSQL(stmt.Query))
+	fmt.Println("ARGS:", stmt.Args)
 
 	fmt.Println("--")
 
 	onConflictUpdate = true
-	query, args, _ = BulkUpsertSQL(rows, "my_table", onConflictUpdate)
-	fmt.Println("SQL:", normalizeSQL(query))
-	fmt.Println("ARGS:", args)
+	stmt, _ = BulkUpsertSQL(rows, "my_table", onConflictUpdate)
+	fmt.Println("SQL:", normalizeSQL(stmt.Query))
+	fmt.Println("ARGS:", stmt.Args)
 
 	// Output:
 	// SQL: INSERT INTO my_table (id,unique_key,value) VALUES ($1,$2,$3) ON CONFLICT (unique_key) DO NOTHING RETURNING id,unique_key,value

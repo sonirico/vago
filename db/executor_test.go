@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/sonirico/vago/lol"
-
 	"errors"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type test struct {
@@ -22,7 +22,6 @@ type test struct {
 
 var (
 	ErrTest = errors.New("test error")
-	log     = lol.ZeroTestLogger
 )
 
 func TestExecutorDo(t *testing.T) {
@@ -102,7 +101,7 @@ func TestExecutorDo(t *testing.T) {
 
 		defer db.Close()
 
-		ex := newDatabaseSqlExecutor(log, db)
+		ex := newDatabaseSqlExecutor(db)
 
 		err := ex.Do(context.Background(), testcase.input)
 
@@ -113,7 +112,7 @@ func TestExecutorDo(t *testing.T) {
 	}
 }
 
-func TestExecutorDoWithTx(t *testing.T) {
+func TestExecutorDoTx(t *testing.T) {
 
 	tests := []test{
 		{
@@ -197,9 +196,9 @@ func TestExecutorDoWithTx(t *testing.T) {
 
 		defer db.Close()
 
-		ex := newDatabaseSqlExecutor(log, db)
+		ex := newDatabaseSqlExecutor(db)
 
-		err := ex.DoWithTx(context.Background(), testcase.input)
+		err := ex.DoTx(context.Background(), testcase.input)
 
 		if !errors.Is(err, testcase.want) {
 			t.Errorf("Expected: %v, got: %v", testcase.want, err)
@@ -208,18 +207,17 @@ func TestExecutorDoWithTx(t *testing.T) {
 	}
 }
 
-// Example for Do and DoWithTx usage with a database service and context.
+// Example for Do and DoTx usage with a database service and context.
 func ExampleExecutor() {
 	db, mock, _ := sqlmock.New(
 		sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
 	defer db.Close()
-	log := lol.ZeroTestLogger
 
 	// Setup mock expectations
 	mock.ExpectQuery("SELECT 1;").
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
 
-	ex := newDatabaseSqlExecutor(log, db)
+	ex := newDatabaseSqlExecutor(db)
 
 	err := ex.Do(context.Background(), func(ctx Context) error {
 		var n int
@@ -233,13 +231,147 @@ func ExampleExecutor() {
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(2))
 	mock.ExpectCommit()
 
-	err = ex.DoWithTx(context.Background(), func(ctx Context) error {
+	err = ex.DoTx(context.Background(), func(ctx Context) error {
 		var n int
 		return ctx.Querier().QueryRowContext(ctx, "SELECT 2;").Scan(&n)
 	})
-	fmt.Println("DoWithTx error:", err)
+	fmt.Println("DoTx error:", err)
 
 	// Output:
 	// Do error: <nil>
-	// DoWithTx error: <nil>
+	// DoTx error: <nil>
+}
+
+type executorDoTxFixture struct {
+	executor Executor
+	mock     sqlmock.Sqlmock
+}
+
+func newTestExecutorDoTxFixture(t *testing.T) executorDoTxFixture {
+	t.Helper()
+
+	conn, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		mock.ExpectClose()
+		require.NoError(t, conn.Close())
+	})
+
+	return executorDoTxFixture{
+		executor: newDatabaseSqlExecutor(conn),
+		mock:     mock,
+	}
+}
+
+func TestExecutorDoTxErrors(t *testing.T) {
+	errBegin := errors.New("begin failed")
+	errCommit := errors.New("commit failed")
+	errRollback := errors.New("rollback failed")
+
+	type testCase struct {
+		name       string
+		setup      func(mock sqlmock.Sqlmock)
+		fnErr      error
+		wantFnRuns bool
+		wantErrs   []error
+		wantNotErr []error
+	}
+
+	tests := []testCase{
+		{
+			name: "joins fn's error with the rollback error",
+			setup: func(mock sqlmock.Sqlmock) {
+				mock.ExpectBegin()
+				mock.ExpectRollback().WillReturnError(errRollback)
+			},
+			fnErr:      ErrTest,
+			wantFnRuns: true,
+			wantErrs:   []error{ErrTest, errRollback},
+			wantNotErr: []error{ErrBeginTx, ErrCommit},
+		},
+		{
+			name: "returns fn's error alone when the rollback succeeds",
+			setup: func(mock sqlmock.Sqlmock) {
+				mock.ExpectBegin()
+				mock.ExpectRollback()
+			},
+			fnErr:      ErrTest,
+			wantFnRuns: true,
+			wantErrs:   []error{ErrTest},
+			wantNotErr: []error{errRollback, ErrBeginTx, ErrCommit},
+		},
+		{
+			name: "wraps a begin failure in ErrBeginTx without running fn",
+			setup: func(mock sqlmock.Sqlmock) {
+				mock.ExpectBegin().WillReturnError(errBegin)
+			},
+			wantFnRuns: false,
+			wantErrs:   []error{ErrBeginTx, errBegin},
+			wantNotErr: []error{ErrCommit},
+		},
+		{
+			name: "wraps a commit failure in ErrCommit",
+			setup: func(mock sqlmock.Sqlmock) {
+				mock.ExpectBegin()
+				mock.ExpectCommit().WillReturnError(errCommit)
+			},
+			wantFnRuns: true,
+			wantErrs:   []error{ErrCommit, errCommit},
+			wantNotErr: []error{ErrBeginTx},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Arrange
+			fx := newTestExecutorDoTxFixture(t)
+			tc.setup(fx.mock)
+			fnRan := false
+
+			// Act
+			err := fx.executor.DoTx(context.Background(), func(Context) error {
+				fnRan = true
+				return tc.fnErr
+			})
+
+			// Assert
+			require.Error(t, err)
+			for _, want := range tc.wantErrs {
+				assert.ErrorIs(t, err, want)
+			}
+			for _, notWant := range tc.wantNotErr {
+				assert.NotErrorIs(t, err, notWant)
+			}
+			assert.Equal(t, tc.wantFnRuns, fnRan)
+			assert.NoError(t, fx.mock.ExpectationsWereMet())
+		})
+	}
+}
+
+// TestExecutorDoTxBeginsWithContext is the regression test for Begin ignoring its ctx: a
+// cancelled ctx must fail the begin with context.Canceled, which only happens when the ctx
+// reaches sql.DB.BeginTx. A Begin without ctx would start the expected tx and run fn.
+func TestExecutorDoTxBeginsWithContext(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	fx := newTestExecutorDoTxFixture(t)
+	fx.mock.MatchExpectationsInOrder(false)
+	fx.mock.ExpectBegin()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	fnRan := false
+
+	// Act
+	err := fx.executor.DoTx(ctx, func(Context) error {
+		fnRan = true
+		return nil
+	})
+
+	// Assert
+	require.ErrorIs(t, err, ErrBeginTx)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.False(t, fnRan)
 }

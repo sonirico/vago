@@ -8,17 +8,17 @@ import (
 
 type mockTx struct{}
 
-func (m mockTx) Exec(query string, args ...any) (Result, error) { return mockResult{}, nil }
 func (m mockTx) ExecContext(ctx context.Context, query string, args ...any) (Result, error) {
 	return mockResult{}, nil
 }
-func (m mockTx) Query(query string, args ...any) (Rows, error) { return mockRows{}, nil }
 func (m mockTx) QueryContext(ctx context.Context, query string, args ...any) (Rows, error) {
 	return mockRows{}, nil
 }
-func (m mockTx) QueryRow(query string, args ...any) Row { return mockRow{} }
 func (m mockTx) QueryRowContext(ctx context.Context, query string, args ...any) Row {
 	return mockRow{}
+}
+func (m mockTx) PrepareContext(ctx context.Context, query string) (Stmt, error) {
+	return mockStmt{}, nil
 }
 func (mockTx) Commit(ctx context.Context) error   { return nil }
 func (mockTx) Rollback(ctx context.Context) error { return nil }
@@ -29,19 +29,9 @@ func TestHandlerInterface(t *testing.T) {
 
 type mockHandler struct{}
 
-// Exec implements Handler.
-func (m *mockHandler) Exec(query string, args ...any) (Result, error) {
-	return mockResult{}, nil
-}
-
 // ExecContext implements Handler.
 func (m *mockHandler) ExecContext(ctx context.Context, query string, args ...any) (Result, error) {
 	return mockResult{}, nil
-}
-
-// Query implements Handler.
-func (m *mockHandler) Query(query string, args ...any) (Rows, error) {
-	return mockRows{}, nil
 }
 
 // QueryContext implements Handler.
@@ -49,14 +39,14 @@ func (m *mockHandler) QueryContext(ctx context.Context, query string, args ...an
 	return mockRows{}, nil
 }
 
-// QueryRow implements Handler.
-func (m *mockHandler) QueryRow(query string, args ...any) Row {
-	return mockRow{}
-}
-
 // QueryRowContext implements Handler.
 func (m *mockHandler) QueryRowContext(ctx context.Context, query string, args ...any) Row {
 	return mockRow{}
+}
+
+// PrepareContext implements Handler.
+func (m *mockHandler) PrepareContext(ctx context.Context, query string) (Stmt, error) {
+	return mockStmt{}, nil
 }
 
 func (mockHandler) Querier() Querier                      { return nil }
@@ -99,18 +89,33 @@ func TestQuerierInterface(t *testing.T) {
 
 type mockQuerier struct{}
 
-func (mockQuerier) Exec(query string, args ...any) (Result, error) { return mockResult{}, nil }
 func (mockQuerier) ExecContext(ctx context.Context, query string, args ...any) (Result, error) {
 	return mockResult{}, nil
 }
-func (mockQuerier) Query(query string, args ...any) (Rows, error) { return mockRows{}, nil }
 func (mockQuerier) QueryContext(ctx context.Context, query string, args ...any) (Rows, error) {
 	return mockRows{}, nil
 }
-func (mockQuerier) QueryRow(query string, args ...any) Row { return mockRow{} }
 func (mockQuerier) QueryRowContext(ctx context.Context, query string, args ...any) Row {
 	return mockRow{}
 }
+func (mockQuerier) PrepareContext(ctx context.Context, query string) (Stmt, error) {
+	return mockStmt{}, nil
+}
+
+func TestStmtInterface(t *testing.T) {
+	var _ Stmt = (*mockStmt)(nil)
+}
+
+type mockStmt struct{}
+
+func (mockStmt) ExecContext(ctx context.Context, args ...any) (Result, error) {
+	return mockResult{}, nil
+}
+func (mockStmt) QueryContext(ctx context.Context, args ...any) (Rows, error) {
+	return mockRows{}, nil
+}
+func (mockStmt) QueryRowContext(ctx context.Context, args ...any) Row { return mockRow{} }
+func (mockStmt) Close() error                                         { return nil }
 
 type mockBulkable struct {
 	PKVal         []string

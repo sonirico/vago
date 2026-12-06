@@ -8,6 +8,7 @@ use (
 	./db
 	./db/clickhouse
 	./db/mongo
+	./db/mysql
 	./db/postgres
 	./db/redis
 	./db/sqlite

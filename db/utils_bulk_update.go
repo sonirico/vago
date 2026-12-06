@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"errors"
-
 	"github.com/sonirico/vago/slices"
 )
 
@@ -42,9 +40,9 @@ func (d BulkUpdateRanger[T]) Range(fn func(x BulkUpdatable)) {
 // TODO: Make BulkUpdateReturning
 
 // BulkUpdateSQL returns the SQL statement and arguments for a bulk update.
-func BulkUpdateSQL(rows BulkUpdatableRanger, tableName string) (string, []any, error) {
+func BulkUpdateSQL(rows BulkUpdatableRanger, tableName string) (Statement, error) {
 	if rows.Len() < 1 {
-		return "", nil, errors.New("empty rows")
+		return Statement{}, ErrEmptyBulk
 	}
 
 	row := rows.Get(0)
@@ -91,7 +89,7 @@ func BulkUpdateSQL(rows BulkUpdatableRanger, tableName string) (string, []any, e
 
 	valuesStmt := strings.Join(valuePlaceholders, ", ")
 
-	stmt := fmt.Sprintf(`
+	query := fmt.Sprintf(`
 		UPDATE %s
 		SET %s
 		FROM (VALUES %s) as bulk_update_tmp(%s)
@@ -103,17 +101,16 @@ func BulkUpdateSQL(rows BulkUpdatableRanger, tableName string) (string, []any, e
 		tupleDef,
 		whereStmt,
 	)
-	return stmt, args, nil
+	return Statement{Query: query, Args: args}, nil
 }
 
 // BulkUpdate executes a bulk update operation on the database.
 func BulkUpdate(
-	ctx Context, logger Logger, rows BulkUpdatableRanger, tableName string,
+	ctx Context, rows BulkUpdatableRanger, tableName string,
 ) (Result, error) {
-	stmt, args, err := BulkUpdateSQL(rows, tableName)
+	stmt, err := BulkUpdateSQL(rows, tableName)
 	if err != nil {
 		return nil, err
 	}
-	logger.Debugln(stmt, args)
-	return ctx.Querier().ExecContext(ctx, stmt, args...)
+	return ctx.Querier().ExecContext(ctx, stmt.Query, stmt.Args...)
 }

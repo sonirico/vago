@@ -11,14 +11,13 @@ replace github.com/sonirico/vago/db => ../
 require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.41.0
 	github.com/golang-migrate/migrate/v4 v4.19.1
-	github.com/sonirico/vago/db v0.2.0
+	github.com/sonirico/vago/db v0.3.0
 	github.com/sonirico/vago/lol v0.1.0
 	github.com/stretchr/testify v1.11.1
 )
 
 require (
 	github.com/ClickHouse/ch-go v0.69.0 // indirect
-	github.com/DATA-DOG/go-sqlmock v1.5.2 // indirect
 	github.com/andybalholm/brotli v1.2.0 // indirect
 	github.com/armon/go-radix v1.0.0 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect

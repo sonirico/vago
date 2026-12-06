@@ -13,32 +13,29 @@ func (s *sqlAdapter) Close() error {
 	return s.db.Close()
 }
 
-func (s *sqlAdapter) Exec(query string, args ...any) (Result, error) {
-	return s.db.Exec(query, args...)
-}
-
 func (s *sqlAdapter) ExecContext(ctx context.Context, query string, args ...any) (Result, error) {
 	return s.db.ExecContext(ctx, query, args...)
-}
-
-func (s *sqlAdapter) Query(query string, args ...any) (Rows, error) {
-	return s.db.Query(query, args...)
 }
 
 func (s *sqlAdapter) QueryContext(ctx context.Context, query string, args ...any) (Rows, error) {
 	return s.db.QueryContext(ctx, query, args...)
 }
 
-func (s *sqlAdapter) QueryRow(query string, args ...any) Row {
-	return s.db.QueryRow(query, args...)
-}
-
 func (s *sqlAdapter) QueryRowContext(ctx context.Context, query string, args ...any) Row {
 	return s.db.QueryRowContext(ctx, query, args...)
 }
 
-func (s *sqlAdapter) Begin(_ context.Context) (Tx, error) {
-	tx, err := s.db.Begin()
+func (s *sqlAdapter) PrepareContext(ctx context.Context, query string) (Stmt, error) {
+	stmt, err := s.db.PrepareContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+
+	return newSqlStmtAdapter(stmt), nil
+}
+
+func (s *sqlAdapter) Begin(ctx context.Context) (Tx, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -7,6 +7,6 @@ import (
 )
 
 // NewExecutorPgx creates a new db.Executor for a pgxpool.Pool database.
-func NewExecutorPgx(log db.Logger, pool *pgxpool.Pool) db.Executor {
-	return db.NewExecutor(log, newPgxAdapter(pool))
+func NewExecutorPgx(pool *pgxpool.Pool) db.Executor {
+	return db.NewExecutor(newPgxAdapter(pool))
 }

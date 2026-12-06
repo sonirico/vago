@@ -37,12 +37,19 @@ type (
 	}
 
 	Querier interface {
-		Exec(query string, args ...any) (Result, error)
 		ExecContext(ctx context.Context, query string, args ...any) (Result, error)
-		Query(query string, args ...any) (Rows, error)
 		QueryContext(ctx context.Context, query string, args ...any) (Rows, error)
-		QueryRow(query string, args ...any) Row
 		QueryRowContext(ctx context.Context, query string, args ...any) Row
+		PrepareContext(ctx context.Context, query string) (Stmt, error)
+	}
+
+	// Stmt is a prepared statement. Backends that cannot prepare, such as pgx, hold the
+	// SQL text and delegate to their Querier on every call.
+	Stmt interface {
+		ExecContext(ctx context.Context, args ...any) (Result, error)
+		QueryContext(ctx context.Context, args ...any) (Rows, error)
+		QueryRowContext(ctx context.Context, args ...any) Row
+		Close() error
 	}
 
 	Tx interface {

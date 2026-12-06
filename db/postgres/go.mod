@@ -11,7 +11,7 @@ replace github.com/sonirico/vago/db => ../
 require (
 	github.com/golang-migrate/migrate/v4 v4.19.1
 	github.com/jackc/pgx/v5 v5.7.6
-	github.com/sonirico/vago/db v0.2.0
+	github.com/sonirico/vago/db v0.3.0
 	github.com/sonirico/vago/lol v0.1.0
 	github.com/stretchr/testify v1.11.1
 	go.elastic.co/apm/module/apmpgxv5/v2 v2.7.2
@@ -19,7 +19,6 @@ require (
 )
 
 require (
-	github.com/DATA-DOG/go-sqlmock v1.5.2 // indirect
 	github.com/armon/go-radix v1.0.0 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/docker/docker v28.5.2+incompatible // indirect

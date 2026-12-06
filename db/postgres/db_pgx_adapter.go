@@ -18,17 +18,9 @@ func newPgxAdapter(db *pgxpool.Pool) *pgxAdapter {
 	return &pgxAdapter{db: db}
 }
 
-func (p *pgxAdapter) Exec(query string, args ...any) (db.Result, error) {
-	return p.ExecContext(context.Background(), query, args...)
-}
-
 func (p *pgxAdapter) ExecContext(ctx context.Context, query string, args ...any) (db.Result, error) {
 	tag, err := p.db.Exec(ctx, query, args...)
 	return &pgxResult{tag}, err
-}
-
-func (p *pgxAdapter) Query(query string, args ...any) (db.Rows, error) {
-	return p.QueryContext(context.Background(), query, args...)
 }
 
 func (p *pgxAdapter) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
@@ -36,12 +28,12 @@ func (p *pgxAdapter) QueryContext(ctx context.Context, query string, args ...any
 	return &pgxRows{rows}, err
 }
 
-func (p *pgxAdapter) QueryRow(query string, args ...any) db.Row {
-	return p.QueryRowContext(context.Background(), query, args...)
-}
-
 func (p *pgxAdapter) QueryRowContext(ctx context.Context, query string, args ...any) db.Row {
 	return &pgxRow{p.db.QueryRow(ctx, query, args...)}
+}
+
+func (p *pgxAdapter) PrepareContext(_ context.Context, query string) (db.Stmt, error) {
+	return newPgxStmt(p, query), nil
 }
 
 func (p *pgxAdapter) Begin(ctx context.Context) (db.Tx, error) {
@@ -124,17 +116,9 @@ type pgxTxAdapter struct {
 	tx pgx.Tx
 }
 
-func (t *pgxTxAdapter) Exec(query string, args ...any) (db.Result, error) {
-	return t.ExecContext(context.Background(), query, args...)
-}
-
 func (t *pgxTxAdapter) ExecContext(ctx context.Context, query string, args ...any) (db.Result, error) {
 	tag, err := t.tx.Exec(ctx, query, args...)
 	return &pgxResult{tag}, err
-}
-
-func (t *pgxTxAdapter) Query(query string, args ...any) (db.Rows, error) {
-	return t.QueryContext(context.Background(), query, args...)
 }
 
 func (t *pgxTxAdapter) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
@@ -142,12 +126,12 @@ func (t *pgxTxAdapter) QueryContext(ctx context.Context, query string, args ...a
 	return &pgxRows{rows}, err
 }
 
-func (t *pgxTxAdapter) QueryRow(query string, args ...any) db.Row {
-	return t.QueryRowContext(context.Background(), query, args...)
-}
-
 func (t *pgxTxAdapter) QueryRowContext(ctx context.Context, query string, args ...any) db.Row {
 	return &pgxRow{t.tx.QueryRow(ctx, query, args...)}
+}
+
+func (t *pgxTxAdapter) PrepareContext(_ context.Context, query string) (db.Stmt, error) {
+	return newPgxStmt(t, query), nil
 }
 
 func (t *pgxTxAdapter) Commit(ctx context.Context) error {
@@ -156,4 +140,31 @@ func (t *pgxTxAdapter) Commit(ctx context.Context) error {
 
 func (t *pgxTxAdapter) Rollback(ctx context.Context) error {
 	return t.tx.Rollback(ctx)
+}
+
+// pgxStmt implements Stmt by holding the SQL text and delegating to its Querier on every call,
+// leaving statement caching to pgx itself.
+type pgxStmt struct {
+	querier db.Querier
+	query   string
+}
+
+func newPgxStmt(querier db.Querier, query string) *pgxStmt {
+	return &pgxStmt{querier: querier, query: query}
+}
+
+func (s *pgxStmt) ExecContext(ctx context.Context, args ...any) (db.Result, error) {
+	return s.querier.ExecContext(ctx, s.query, args...)
+}
+
+func (s *pgxStmt) QueryContext(ctx context.Context, args ...any) (db.Rows, error) {
+	return s.querier.QueryContext(ctx, s.query, args...)
+}
+
+func (s *pgxStmt) QueryRowContext(ctx context.Context, args ...any) db.Row {
+	return s.querier.QueryRowContext(ctx, s.query, args...)
+}
+
+func (s *pgxStmt) Close() error {
+	return nil
 }

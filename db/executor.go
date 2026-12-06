@@ -3,14 +3,14 @@ package db
 import (
 	"context"
 	"database/sql"
+	"fmt"
 
 	"errors"
 )
 
 type (
 	dbExecutor struct {
-		db     Handler
-		logger Logger
+		db Handler
 	}
 
 	ExecutorRO interface {
@@ -19,7 +19,7 @@ type (
 
 	ExecutorRW interface {
 		ExecutorRO
-		DoWithTx(ctx context.Context, fn func(ctx Context) error) error
+		DoTx(ctx context.Context, fn func(ctx Context) error) error
 	}
 
 	Executor interface {
@@ -27,24 +27,23 @@ type (
 	}
 )
 
-// NewExecutor creates a new Executor using the provided logger and Handler.
-func NewExecutor(log Logger, db Handler) Executor {
-	return newExecutor(log, db)
+// NewExecutor creates a new Executor using the provided Handler.
+func NewExecutor(db Handler) Executor {
+	return newExecutor(db)
 }
 
 // NewDatabaseSqlExecutor creates a new Executor for a *sql.DB database.
-func NewDatabaseSqlExecutor(log Logger, db *sql.DB) Executor {
-	return newDatabaseSqlExecutor(log, db)
+func NewDatabaseSqlExecutor(db *sql.DB) Executor {
+	return newDatabaseSqlExecutor(db)
 }
 
-func newDatabaseSqlExecutor(log Logger, db *sql.DB) Executor {
-	return newExecutor(log, NewDatabaseSqlHandler(db))
+func newDatabaseSqlExecutor(db *sql.DB) Executor {
+	return newExecutor(NewDatabaseSqlHandler(db))
 }
 
-func newExecutor(log Logger, db Handler) Executor {
+func newExecutor(db Handler) Executor {
 	return &dbExecutor{
-		db:     db,
-		logger: log,
+		db: db,
 	}
 }
 
@@ -52,30 +51,32 @@ func (ds dbExecutor) do(fn func(querier Querier) error) error {
 	return fn(ds.db)
 }
 
-func (ds dbExecutor) doWithTx(
+func (ds dbExecutor) doTx(
 	ctx context.Context,
 	fn func(querier Querier) error,
 ) error {
 	tx, err := ds.db.Begin(ctx)
 
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrBeginTx, err)
 	}
 
-	if err = fn(tx); err != nil {
-		if errors.Is(err, context.Canceled) {
+	if fnErr := fn(tx); fnErr != nil {
+		if errors.Is(fnErr, context.Canceled) {
 			ctx = context.Background()
 		}
 
-		if rerr := tx.Rollback(ctx); rerr != nil {
-			ds.logger.Errorf("unable to rollback tx due to '%s', previous error was %s",
-				rerr, err)
-			return rerr
+		if rollbackErr := tx.Rollback(ctx); rollbackErr != nil {
+			return errors.Join(fnErr, rollbackErr)
 		}
-		return err
+		return fnErr
 	}
 
-	return tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("%w: %w", ErrCommit, err)
+	}
+
+	return nil
 }
 
 // Do executes a db query
@@ -92,11 +93,11 @@ func (ds dbExecutor) Do(ctx context.Context, fn func(ctx Context) error) error {
 	})
 }
 
-// DoWithTx Executes a db query using a transaction
-func (ds dbExecutor) DoWithTx(ctx context.Context, fn func(ctx Context) error) error {
+// DoTx Executes a db query using a transaction
+func (ds dbExecutor) DoTx(ctx context.Context, fn func(ctx Context) error) error {
 	var repoCtx *RepoContext
 
-	if err := ds.doWithTx(ctx, func(querier Querier) error {
+	if err := ds.doTx(ctx, func(querier Querier) error {
 		repoCtx = NewRepoContext(ctx, querier)
 
 		return fn(repoCtx)
