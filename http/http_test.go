@@ -2,32 +2,43 @@ package http_test
 
 import (
 	"context"
-	"fmt"
 	nethttp "net/http"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
 	vagohttp "github.com/sonirico/vago/http"
+	"github.com/sonirico/vago/lol"
 )
 
 const receiveTimeout = 5 * time.Second
 
+// testLogger is a logger that says nothing and hands over the address Serve logs.
 type testLogger struct {
-	infos chan string
+	lol.Logger
+	addrs chan string
 }
 
 func newTestLogger() *testLogger {
-	return &testLogger{infos: make(chan string, 1)}
+	return &testLogger{Logger: lol.NewNoopLogger(), addrs: make(chan string, 1)}
 }
 
-func (l *testLogger) Infof(format string, args ...any) {
-	l.infos <- fmt.Sprintf(format, args...)
+func (l *testLogger) Info() lol.Event {
+	return testEvent{Event: l.Logger.Info(), addrs: l.addrs}
 }
 
-func (l *testLogger) Errorf(string, ...any) {}
+type testEvent struct {
+	lol.Event
+	addrs chan string
+}
+
+func (e testEvent) Str(key, value string) lol.Event {
+	if key == "addr" {
+		e.addrs <- value
+	}
+	return e
+}
 
 type testServing struct {
 	addr   string
@@ -44,8 +55,7 @@ func newTestServing(t *testing.T) testServing {
 	t.Cleanup(cancel)
 	served := make(chan error, 1)
 	go func() { served <- vagohttp.Serve(ctx, srv, log) }()
-	addr := strings.TrimPrefix(receive(t, log.infos), "serving on ")
-	return testServing{addr: addr, cancel: cancel, served: served}
+	return testServing{addr: receive(t, log.addrs), cancel: cancel, served: served}
 }
 
 func receive[T any](t *testing.T, ch <-chan T) T {

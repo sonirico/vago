@@ -2,20 +2,37 @@ package io_test
 
 import (
 	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	vagoio "github.com/sonirico/vago/io"
+	"github.com/sonirico/vago/lol"
 )
 
+// testLogger is a logger that keeps the errors it is told, with their name field.
 type testLogger struct {
+	lol.Logger
 	errors []string
 }
 
-func (l *testLogger) Errorf(format string, args ...any) {
-	l.errors = append(l.errors, fmt.Sprintf(format, args...))
+func (l *testLogger) Error() lol.Event {
+	return testEvent{Event: l.Logger.Error(), log: l}
+}
+
+type testEvent struct {
+	lol.Event
+	log *testLogger
+}
+
+func (e testEvent) Err(err error) lol.Event {
+	e.log.errors = append(e.log.errors, err.Error())
+	return e
+}
+
+func (e testEvent) Str(key, value string) lol.Event {
+	e.log.errors = append(e.log.errors, key+"="+value)
+	return e
 }
 
 type testCloser struct {
@@ -38,14 +55,14 @@ func TestClose(t *testing.T) {
 		{
 			name:   "logs the failure with the name",
 			closer: testCloser{err: errors.New("gone")},
-			logged: []string{"close postgres: gone"},
+			logged: []string{"gone", "name=postgres"},
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			log := &testLogger{}
+			log := &testLogger{Logger: lol.NewNoopLogger()}
 
 			vagoio.Close(tc.closer, "postgres", log)
 
