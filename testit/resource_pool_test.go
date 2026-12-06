@@ -15,6 +15,26 @@ import (
 
 const testContainerPort = "80/tcp"
 
+func TestNewPool(t *testing.T) {
+	t.Run("two pools live at the same time, each on its own network", func(t *testing.T) {
+		client := newTestDockerClient(t)
+		first, err := testit.NewPool("", lol.NewNoopLogger())
+		require.NoError(t, err)
+		t.Cleanup(first.Down)
+
+		second, err := testit.NewPool("", lol.NewNoopLogger())
+
+		require.NoError(t, err)
+		second.Down()
+		require.NoError(t, first.RunResource(newTestResource("testit-outlives-other-pool", newTestHostPort(t))))
+		running, err := client.ListContainers(docker.ListContainersOptions{
+			Filters: map[string][]string{"name": {"testit-outlives-other-pool"}},
+		})
+		require.NoError(t, err)
+		require.Len(t, running, 1)
+	})
+}
+
 func TestPoolRunResource(t *testing.T) {
 	t.Run("picks another host port when Docker finds the first one taken", func(t *testing.T) {
 		client := newTestDockerClient(t)
