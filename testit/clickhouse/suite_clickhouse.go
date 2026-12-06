@@ -126,7 +126,7 @@ func (s *ClickhouseHTTPTestSuite) Setup(
 
 	s.Log = logger
 	s.DB = ch
-	s.DBExec = db.NewExecutor(s.Log, s.DB)
+	s.DBExec = db.NewExecutor(s.DB)
 }
 
 // TearDown cleans up the test suite.

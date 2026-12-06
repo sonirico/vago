@@ -19,7 +19,7 @@ import (
 	"github.com/sonirico/vago/zero"
 
 	maps "github.com/sonirico/stadio/ds/map"
-	"github.com/sonirico/vago/lol"
+	"github.com/sonirico/vago/lol/v2"
 	"github.com/sonirico/vago/rp"
 )
 
@@ -92,17 +92,15 @@ func NewContainer(log lol.Logger, opts ...optslib.Configurator[Container]) *Cont
 					"VAGO_CQRS_ERROR_PRODUCER_Redpanda_BROKERS",
 					[]string{"redpanda-cluster:9092"},
 				),
-				WithLogger:  false,
-				WithNoAPM:   true,
-				Compression: 0,
-				App:         "vago/cqrs",
-				Version:     "0.1.0",
+				WithLogger: false,
+				App:        "vago/cqrs",
+				Version:    "0.1.0",
 			},
-			log.WithField("producer", "errors"),
+			log.With(lol.Fields{"producer": "errors"}),
 		)
 
 		if err != nil {
-			log.Errorf("error creating Redpanda producer for errors: %v", err)
+			log.Error().Msgf("error creating Redpanda producer for errors: %v", err)
 		}
 	}
 
@@ -145,7 +143,7 @@ func (c *Container) CommandBus(b CommandBus) *Container {
 
 func (c *Container) Start(ctx context.Context) error {
 	c.commandBuses.Range(func(busID string, bus CommandBus, _ int) bool {
-		l := c.log.WithFields(lol.Fields{"bus": busID, "op": "command"})
+		l := c.log.With(lol.Fields{"bus": busID, "op": "command"})
 
 		if bus.hasHandlers() {
 			go c.wrapConsume(func() error {
@@ -153,14 +151,14 @@ func (c *Container) Start(ctx context.Context) error {
 			})
 		}
 
-		l.Info("[ok] bus set up")
+		l.Info().Msg("[ok] bus set up")
 
 		return true
 	})
 
 	c.eventBuses.Range(func(busID string, bus EventBus, _ int) bool {
-		l := c.log.WithFields(lol.Fields{"bus": busID, "op": "event"})
-		l.Info("setting up bus")
+		l := c.log.With(lol.Fields{"bus": busID, "op": "event"})
+		l.Info().Msg("setting up bus")
 
 		if bus.hasHandlers() {
 			go c.wrapConsume(func() error {
@@ -168,7 +166,7 @@ func (c *Container) Start(ctx context.Context) error {
 			})
 		}
 
-		l.Info("[ok] bus set up")
+		l.Info().Msg("[ok] bus set up")
 
 		return true
 	})
@@ -214,13 +212,13 @@ func (c *Container) commandBusSubscribe(ctx context.Context, l lol.Logger, bus C
 		}
 
 		k := hashKey(recv)
-		l.Debugf("[c][<] %v", k)
+		l.Debug().Msgf("[c][<] %v", k)
 
 		// Find command Handler
 		cmdHandler, ok := bus.commandHandler(recv)
 		if !ok {
 			if c.warnUnprocessed {
-				l.Warnf("no command handler found for " + k)
+				l.Warn().Msg("no command handler found for " + k)
 			}
 			return nil
 		}
@@ -264,7 +262,7 @@ func (c *Container) commandBusSubscribe(ctx context.Context, l lol.Logger, bus C
 				return err
 			}
 
-			l.Errorln(err)
+			l.Error().Err(err).Msg("handler failed")
 		}
 
 		if w.err != nil {
@@ -274,10 +272,10 @@ func (c *Container) commandBusSubscribe(ctx context.Context, l lol.Logger, bus C
 				return w.err
 			}
 
-			l.Errorln(w.err)
+			l.Error().Err(w.err).Msg("handler failed")
 		}
 
-		l.Debugf("[c][ok] handled by cmd handler %s", k)
+		l.Debug().Msgf("[c][ok] handled by cmd handler %s", k)
 
 		return nil
 	})
@@ -296,7 +294,7 @@ func (c *Container) eventBusSubscribe(ctx context.Context, l lol.Logger, bus Eve
 			return fmt.Errorf("%w: unable to decode msg: %v", ErrSubscribeNonRecoverable, err)
 		}
 
-		l.Debugf("[e][<] %v", msg)
+		l.Debug().Msgf("[e][<] %v", msg)
 		// Process event handlers
 		var (
 			k         = hashKey(msg)
@@ -339,7 +337,7 @@ func (c *Container) eventBusSubscribe(ctx context.Context, l lol.Logger, bus Eve
 		if eventHandlerExists {
 			errEvent = eventHandler.Handle(ctx, msg.Event())
 			processed = true
-			l.Debugf("[c][ok] handled by event handler %s", k)
+			l.Debug().Msgf("[c][ok] handled by event handler %s", k)
 
 			if errEvent != nil && !c.errorCaptureDisabled {
 				c.logError(ctx, KindEvents, errEvent, m, fp.Some[Handler](eventHandler))
@@ -351,7 +349,7 @@ func (c *Container) eventBusSubscribe(ctx context.Context, l lol.Logger, bus Eve
 		if sagaHandlerExists {
 			errSaga = sagaHandler.Handle(ctx, msg.Event(), w)
 			processed = true
-			l.Debugf("[c][ok] handled by saga handler %s", k)
+			l.Debug().Msgf("[c][ok] handled by saga handler %s", k)
 
 			if errSaga != nil && !c.errorCaptureDisabled {
 				c.logError(ctx, KindEvents, errSaga, m, fp.Some[Handler](sagaHandler))
@@ -378,7 +376,7 @@ func (c *Container) eventBusSubscribe(ctx context.Context, l lol.Logger, bus Eve
 				return err
 			}
 
-			l.Errorln(err)
+			l.Error().Err(err).Msg("handler failed")
 		}
 
 		if w.err != nil {
@@ -388,11 +386,11 @@ func (c *Container) eventBusSubscribe(ctx context.Context, l lol.Logger, bus Eve
 				return w.err
 			}
 
-			l.Errorln(w.err)
+			l.Error().Err(w.err).Msg("handler failed")
 		}
 
 		if !processed && c.warnUnprocessed {
-			l.Warnf("no event handler found for " + k)
+			l.Warn().Msg("no event handler found for " + k)
 		}
 
 		return nil
@@ -404,18 +402,18 @@ func (c *Container) wrapConsume(fn func() error) {
 	err := fn()
 
 	if err == nil {
-		c.log.Warningf("subscribe returned without and error")
+		c.log.Warn().Msgf("subscribe returned without and error")
 		return
 	}
 
 	// when subscribe returns, consuming has stopped. Log the error and consider
 	// in the future to implement consumer restart.
-	c.log.Errorf("subscribe returned error %v", err)
+	c.log.Error().Msgf("subscribe returned error %v", err)
 }
 
 func (c *Container) send(ctx context.Context, kind string, msg sendMsg, bus bus) error {
 	l := c.log.WithTrace(ctx).
-		WithFields(lol.Fields{
+		With(lol.Fields{
 			"kind":     kind,
 			"resource": msg.Resource(),
 			"action":   msg.Action(),
@@ -426,7 +424,7 @@ func (c *Container) send(ctx context.Context, kind string, msg sendMsg, bus bus)
 	value, err := bus.codec().Encode(msg)
 
 	if err != nil {
-		l.Errorf("unable to encode: %v", err)
+		l.Error().Msgf("unable to encode: %v", err)
 	}
 
 	kmsg := rp.Msg{
@@ -463,13 +461,13 @@ func (c *Container) send(ctx context.Context, kind string, msg sendMsg, bus bus)
 	err = bus.publish(ctx, kmsg)
 
 	if err != nil {
-		l.Errorf("unable to publish to %s due to %v", bus.topic(), err)
+		l.Error().Msgf("unable to publish to %s due to %v", bus.topic(), err)
 
 		return fmt.Errorf("%w: unable to publish to %s: %v",
 			ErrPublish, bus.topic(), err)
 	}
 
-	l.Debug("published")
+	l.Debug().Msg("published")
 
 	return nil
 }
@@ -540,7 +538,7 @@ func (c *Container) logError(
 
 	value, errJson := json.Marshal(e)
 	if errJson != nil {
-		c.log.Errorf("unable to marshal err: %v", errJson)
+		c.log.Error().Msgf("unable to marshal err: %v", errJson)
 		return
 	}
 
@@ -551,7 +549,7 @@ func (c *Container) logError(
 	})
 
 	if errProduce != nil {
-		c.log.Errorf("unable to publish error log '%v' with payload '%v' due to '%v'",
+		c.log.Error().Msgf("unable to publish error log '%v' with payload '%v' due to '%v'",
 			err, value, errProduce)
 	}
 }

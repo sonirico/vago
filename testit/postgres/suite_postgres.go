@@ -102,7 +102,7 @@ func (s *PostgresTestSuite) Setup(
 
 	s.Log = logger
 	s.DB = psql
-	s.DBExec = db.NewExecutor(logger, psql)
+	s.DBExec = db.NewExecutor(psql)
 }
 
 func (s *PostgresTestSuite) TearDown() {

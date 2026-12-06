@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"strings"
@@ -65,7 +66,7 @@ func (s *SQLFixture) Load() error {
 					strings.Join(args, ","),
 				)
 
-				rows, err := s.db.Query(sql, values...)
+				rows, err := s.db.QueryContext(context.Background(), sql, values...)
 				if err != nil {
 					return err
 				}
@@ -75,12 +76,12 @@ func (s *SQLFixture) Load() error {
 	}
 
 	// Restart id sequences to a number that cannot generate conflicts with the fixtures
-	s.db.Exec("ALTER SEQUENCE markets.datasource_assets_id_seq RESTART WITH 5000")
-	s.db.Exec("ALTER SEQUENCE markets.datasource_pairs_id_seq RESTART WITH 5000")
-	s.db.Exec("ALTER SEQUENCE markets.networks_id_seq RESTART WITH 5000")
-	s.db.Exec("ALTER SEQUENCE markets.datasource_networks_id_seq RESTART WITH 5000")
-	s.db.Exec("ALTER SEQUENCE markets.datasource_asset_networks_id_seq RESTART WITH 5000")
-	s.db.Exec("ALTER SEQUENCE markets.networks_assets_id_seq RESTART WITH 5000")
+	s.db.ExecContext(context.Background(), "ALTER SEQUENCE markets.datasource_assets_id_seq RESTART WITH 5000")
+	s.db.ExecContext(context.Background(), "ALTER SEQUENCE markets.datasource_pairs_id_seq RESTART WITH 5000")
+	s.db.ExecContext(context.Background(), "ALTER SEQUENCE markets.networks_id_seq RESTART WITH 5000")
+	s.db.ExecContext(context.Background(), "ALTER SEQUENCE markets.datasource_networks_id_seq RESTART WITH 5000")
+	s.db.ExecContext(context.Background(), "ALTER SEQUENCE markets.datasource_asset_networks_id_seq RESTART WITH 5000")
+	s.db.ExecContext(context.Background(), "ALTER SEQUENCE markets.networks_assets_id_seq RESTART WITH 5000")
 
 	return nil
 }

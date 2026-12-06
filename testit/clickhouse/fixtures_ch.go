@@ -1,6 +1,7 @@
 package clickhouse
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"strings"
@@ -23,7 +24,7 @@ func NewCHFixture(db db.Handler, data []byte) *CHFixture {
 }
 
 func (s *CHFixture) Exec(stmt string, args ...any) error {
-	_, err := s.db.Exec(stmt, args...)
+	_, err := s.db.ExecContext(context.Background(), stmt, args...)
 	if err != nil {
 		return err
 	}

@@ -3,11 +3,10 @@ package cqrs
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"testing"
 	"time"
 
-	"github.com/sonirico/vago/lol"
+	"github.com/sonirico/vago/lol/v2"
 	"github.com/sonirico/vago/ptr"
 	"github.com/sonirico/vago/rp"
 	"github.com/stretchr/testify/assert"
@@ -47,10 +46,6 @@ var (
 		ConsumerBlockRebalanceOnPoll: true,
 		WithLogger:                   false,
 		MaxPollRecords:               100,
-		APMConf: &rp.APMConfig{
-			TxType: "cqrs-Redpanda",
-			TxName: "cqrs-Redpanda-test",
-		},
 	}
 )
 
@@ -58,7 +53,7 @@ func Test_Container(t *testing.T) {
 	t.Skip()
 
 	ctx := context.Background()
-	log := lol.NewZerolog(lol.WithWriter(io.Discard))
+	log := lol.NewNoopLogger()
 	container := NewContainer(
 		log,
 		ContainerDisableErrorCapture(),
@@ -83,7 +78,7 @@ func Test_Container(t *testing.T) {
 	)
 
 	if err != nil {
-		log.Fatal(err)
+		t.Fatal(err)
 	}
 
 	kycEventBus, err := NewEventBus(
@@ -97,7 +92,7 @@ func Test_Container(t *testing.T) {
 	)
 
 	if err != nil {
-		log.Fatal(err)
+		t.Fatal(err)
 	}
 
 	kycCommandsBus, err := NewCommandBus(
@@ -111,7 +106,7 @@ func Test_Container(t *testing.T) {
 	)
 
 	if err != nil {
-		log.Fatal(err)
+		t.Fatal(err)
 	}
 
 	var (
@@ -200,12 +195,10 @@ func Test_Container(t *testing.T) {
 	}
 
 	// Send initial event
-	if c := consumerConf.APMConf; c != nil {
-		tx := apm.DefaultTracer().
-			StartTransactionOptions(c.TxName, c.TxType, apm.TransactionOptions{})
-		defer tx.End()
-		ctx = apm.ContextWithTransaction(ctx, tx)
-	}
+	tx := apm.DefaultTracer().
+		StartTransactionOptions("cqrs-Redpanda-test", "cqrs-Redpanda", apm.TransactionOptions{})
+	defer tx.End()
+	ctx = apm.ContextWithTransaction(ctx, tx)
 
 	err = container.Event(
 		ctx,
@@ -217,7 +210,7 @@ func Test_Container(t *testing.T) {
 	)
 
 	if err != nil {
-		log.Fatal(err)
+		t.Fatal(err)
 	}
 
 	<-closeC
@@ -231,7 +224,7 @@ func Test_Container_PartitionAffinity(t *testing.T) {
 	t.Skip()
 
 	ctx := context.Background()
-	log := lol.NewZerolog(lol.WithWriter(io.Discard))
+	log := lol.NewNoopLogger()
 	container := NewContainer(log)
 	closeC := make(chan struct{})
 
@@ -267,7 +260,7 @@ func Test_Container_PartitionAffinity(t *testing.T) {
 	)
 
 	if err != nil {
-		log.Fatal(err)
+		t.Fatal(err)
 	}
 
 	lockBalanceCommandHandler := NewCommandHandler(
@@ -312,7 +305,7 @@ func Test_Container_PartitionAffinity(t *testing.T) {
 	)
 
 	if err != nil {
-		log.Fatal(err)
+		t.Fatal(err)
 	}
 
 	err = container.Command(
@@ -328,7 +321,7 @@ func Test_Container_PartitionAffinity(t *testing.T) {
 	)
 
 	if err != nil {
-		log.Fatal(err)
+		t.Fatal(err)
 	}
 
 	<-closeC

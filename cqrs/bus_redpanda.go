@@ -10,7 +10,7 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kgo"
 
-	"github.com/sonirico/vago/lol"
+	"github.com/sonirico/vago/lol/v2"
 	optslib "github.com/sonirico/vago/opts"
 	"github.com/sonirico/vago/rp"
 )
@@ -19,10 +19,9 @@ type (
 	busOpts struct {
 		startUpPing bool
 
-		consumerConf    *rp.ConsumerConfig
-		consumerAPMConf *rp.APMConfig
-		producerConf    *rp.ProducerConfig
-		flushTimeout    time.Duration
+		consumerConf *rp.ConsumerConfig
+		producerConf *rp.ProducerConfig
+		flushTimeout time.Duration
 	}
 )
 
@@ -122,7 +121,7 @@ func newBus(
 	bus := &RedpandaBus{
 		idx:    id,
 		mtopic: topic,
-		log:    log.WithFields(lol.Fields{"bus_id": id, "topic": topic}),
+		log:    log.With(lol.Fields{"bus_id": id, "topic": topic}),
 	}
 
 	optslib.ApplyAll(bus, opts...)
@@ -150,7 +149,6 @@ func newBus(
 			log,
 			*bus.opts.consumerConf,
 			[]string{bus.topic()},
-			bus.opts.consumerAPMConf,
 		)
 
 		if err != nil {
@@ -236,16 +234,18 @@ func (b RedpandaBus) close() {
 
 		err := b.p.Flush(ctx)
 		if err != nil {
-			b.log.Errorf("error when flushing records: %v", err)
+			b.log.Error().Msgf("error when flushing records: %v", err)
 		}
 
-		b.p.Close()
-		b.log.Info("closed producer topic")
+		if err := b.p.Close(); err != nil {
+			b.log.Error().Msgf("error when closing producer: %v", err)
+		}
+		b.log.Info().Msg("closed producer topic")
 	}
 
 	if b.c != nil {
 		b.c.Close()
-		b.log.Infof("closed consumer topic")
+		b.log.Info().Msgf("closed consumer topic")
 	}
 }
 
