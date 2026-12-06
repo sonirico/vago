@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/ory/dockertest/v3"
@@ -70,7 +71,7 @@ func (s *PostgresTestSuite) Setup(
 
 	logger := s.Log
 	if logger == nil {
-		logger = lol.ZeroTestLogger
+		logger = lol.NewNoopLogger()
 	}
 
 	s.pool = testit.NewDockerResourcesPool(
@@ -85,24 +86,24 @@ func (s *PostgresTestSuite) Setup(
 		),
 	)
 	if err := s.pool.Up(); err != nil {
-		logger.Panicln(err)
+		panic(err)
 	}
 
 	psql, err := pgx.OpenPgx(s.Log, os.Getenv("BROCK_POSTGRES_URL"))
 	if err != nil {
-		logger.Panicln("cannot connect to postgresql db", err)
+		panic(fmt.Errorf("cannot connect to postgresql db"+": %w", err))
 	}
 
 	for _, val := range s.fixtures {
 		fix := NewSQLFixture(psql, val)
 		if err = fix.Load(); err != nil {
-			logger.Panicln(err)
+			panic(err)
 		}
 	}
 
 	s.Log = logger
 	s.DB = psql
-	s.DBExec = db.NewExecutor(logger, psql)
+	s.DBExec = db.NewExecutor(psql)
 }
 
 func (s *PostgresTestSuite) TearDown() {

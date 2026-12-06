@@ -21,7 +21,7 @@ func Migrate(cfg db.MigrationsConfig, action string, logger lol.Logger) error {
 		return err
 	}
 
-	log := logger.WithField("database", "sqlite")
+	log := logger.With(lol.Fields{"database": "sqlite"})
 
 	write, err := Open(log, cfg.Url)
 	if err != nil {
@@ -49,7 +49,7 @@ func Migrate(cfg db.MigrationsConfig, action string, logger lol.Logger) error {
 
 	if err != nil {
 		if errors.Is(err, migrate.ErrNoChange) {
-			log.Warnln("No changes to apply")
+			log.Warn().Msg("No changes to apply")
 		} else {
 			return fmt.Errorf("migrate action failed: %w", err)
 		}

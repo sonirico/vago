@@ -23,7 +23,7 @@ func NewPostgresResource(
 	migrateFunc testit.MigrateFunc,
 	envFunc testit.SetEnvFunc,
 ) *testit.Resource {
-	log := logger.WithField("resource", "postgres")
+	log := logger.With(lol.Fields{"resource": "postgres"})
 	if envarURL == "" {
 		envarURL = "BROCK_POSTGRES_URL"
 	}
@@ -55,7 +55,7 @@ func NewPostgresResource(
 				resource.GetPort("5432/tcp"),
 			)
 
-			log.Infof("Connecting to database on url: %s", databaseUrl)
+			log.Info().Msgf("Connecting to database on url: %s", databaseUrl)
 
 			return func() error {
 				db, err := sql.Open("postgres", databaseUrl)

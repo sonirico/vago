@@ -8,8 +8,6 @@
 //   - Resource: a container recipe (run options, retry, migrate, env hooks).
 //   - Pool, DockerResourcesPool: run resources on a private docker network.
 //   - RunSafe: TestMain wrapper that tears the pool down even on panic.
-//   - Logger: the minimal logging contract this package needs from a
-//     caller-supplied logger.
 //
 // Backend modules:
 //   - github.com/sonirico/vago/testit/postgres: Postgres resource, suite and SQL fixtures

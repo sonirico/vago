@@ -15,11 +15,11 @@ replace github.com/sonirico/vago/testit => ../
 require (
 	github.com/golang-migrate/migrate/v4 v4.19.1
 	github.com/ory/dockertest/v3 v3.12.0
-	github.com/sonirico/vago v0.12.0
-	github.com/sonirico/vago/db v0.2.0
-	github.com/sonirico/vago/db/postgres v0.1.0
-	github.com/sonirico/vago/lol v0.1.0
-	github.com/sonirico/vago/testit v0.3.0
+	github.com/sonirico/vago v0.13.0
+	github.com/sonirico/vago/db v0.3.0
+	github.com/sonirico/vago/db/postgres v0.2.0
+	github.com/sonirico/vago/lol v0.2.0
+	github.com/sonirico/vago/testit v0.4.0
 	gopkg.in/yaml.v2 v2.4.0
 )
 
@@ -50,8 +50,6 @@ require (
 	github.com/kr/text v0.2.0 // indirect
 	github.com/lib/pq v1.10.9 // indirect
 	github.com/maruel/natural v1.1.1 // indirect
-	github.com/mattn/go-colorable v0.1.14 // indirect
-	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/moby/docker-image-spec v1.3.1 // indirect
 	github.com/moby/sys/user v0.3.0 // indirect
 	github.com/moby/term v0.5.2 // indirect
@@ -61,7 +59,6 @@ require (
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/prometheus/procfs v0.19.2 // indirect
 	github.com/rogpeppe/go-internal v1.14.1 // indirect
-	github.com/rs/zerolog v1.34.0 // indirect
 	github.com/sergi/go-diff v1.4.0 // indirect
 	github.com/sirupsen/logrus v1.9.3 // indirect
 	github.com/tidwall/gjson v1.18.0 // indirect
@@ -73,7 +70,6 @@ require (
 	github.com/xeipuuv/gojsonschema v1.2.0 // indirect
 	go.elastic.co/apm/module/apmpgxv5/v2 v2.7.2 // indirect
 	go.elastic.co/apm/module/apmsql/v2 v2.7.2 // indirect
-	go.elastic.co/apm/module/apmzerolog/v2 v2.7.2 // indirect
 	go.elastic.co/apm/v2 v2.7.2 // indirect
 	go.elastic.co/fastjson v1.5.1 // indirect
 	go.opentelemetry.io/otel/metric v1.45.0 // indirect

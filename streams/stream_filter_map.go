@@ -2,75 +2,46 @@ package streams
 
 import (
 	"context"
-	"iter"
 
 	"github.com/sonirico/vago/fp"
 )
 
-type (
-	FilterMapStream[T, R any] struct {
-		inner     ReadStream[T]
-		predicate func(T) (R, bool)
-		current   R
-		hasData   bool
-	}
-)
+// FilterMap returns a ReadStream that yields mapper's value for every item of
+// src that mapper accepts, in order, skipping the items it rejects. mapper
+// receives the ctx passed to the Next that reads the item. The terminal error
+// of src is passed through unchanged.
+func FilterMap[T, V any](src ReadStream[T], mapper func(ctx context.Context, item T) (V, bool)) ReadStream[V] {
+	return &filterMapStream[T, V]{src: src, mapper: mapper}
+}
 
-func (s *FilterMapStream[T, R]) Next(ctx context.Context) bool {
-	for s.inner.Next(ctx) {
-		data := s.inner.Data()
-		if x, ok := s.predicate(data); ok {
-			s.current = x
-			s.hasData = true
+type filterMapStream[T, V any] struct {
+	src    ReadStream[T]
+	mapper func(ctx context.Context, item T) (V, bool)
+	cur    V
+}
+
+func (s *filterMapStream[T, V]) Next(ctx context.Context) bool {
+	for s.src.Next(ctx) {
+		if cur, ok := s.mapper(ctx, s.src.Data()); ok {
+			s.cur = cur
 			return true
 		}
 	}
-	s.hasData = false
 	return false
 }
 
-func (s *FilterMapStream[T, R]) Data() R {
-	if !s.hasData {
-		var zero R
-		return zero
-	}
-	return s.current
-}
+func (s *filterMapStream[T, V]) Data() V { return s.cur }
 
-func (s *FilterMapStream[T, R]) Err() error {
-	return s.inner.Err()
-}
-
-func (s *FilterMapStream[T, R]) Close() error {
-	return s.inner.Close()
-}
-
-func (s *FilterMapStream[T, R]) Iter(ctx context.Context) iter.Seq[R] {
-	return Iter(ctx, s)
-}
-
-// FilterMap creates a new ReadStream that filters elements from the inner stream
-// using the provided predicate function that returns a value of type R and a boolean.
-// Only elements that return true from the predicate will be included in the resulting stream.
-// This is useful for creating data processing pipelines where you need to filter and transform
-// data in a single step, such as filtering out invalid entries while also transforming valid ones.
-func FilterMap[T, R any](inner ReadStream[T], predicate func(T) (R, bool)) ReadStream[R] {
-	return &FilterMapStream[T, R]{
-		inner:     inner,
-		predicate: predicate,
-	}
-}
+func (s *filterMapStream[T, V]) Err() error { return s.src.Err() }
 
 // FilterMapOpt creates a new ReadStream that filters elements from the inner stream
 // using the provided predicate function that returns an Option type. Only elements
 // that return Some from the predicate will be included in the resulting stream.
-func FilterMapOpt[T, R any](inner ReadStream[T], predicate func(T) fp.Option[R]) ReadStream[R] {
-	return &FilterMapStream[T, R]{
-		inner: inner,
-		predicate: func(t T) (R, bool) {
-			return predicate(t).Unwrap()
-		},
-	}
+func FilterMapOpt[T, R any](
+	inner ReadStream[T],
+	predicate func(ctx context.Context, item T) fp.Option[R],
+) ReadStream[R] {
+	return FilterMap(inner, func(ctx context.Context, item T) (R, bool) {
+		return predicate(ctx, item).Unwrap()
+	})
 }
-
-var _ ReadStream[any] = new(FilterStream[any])

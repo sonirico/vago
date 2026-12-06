@@ -33,7 +33,7 @@ func newTestExecutorRWOFixture(t *testing.T) executorRWOTestFixture {
 	})
 
 	return executorRWOTestFixture{
-		executor: NewRWOExecutor(log, newSqlAdapter(roConn), newSqlAdapter(rwConn)),
+		executor: NewRWOExecutor(newSqlAdapter(roConn), newSqlAdapter(rwConn)),
 		roMock:   roMock,
 		rwMock:   rwMock,
 	}

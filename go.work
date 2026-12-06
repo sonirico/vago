@@ -8,14 +8,14 @@ use (
 	./db
 	./db/clickhouse
 	./db/mongo
+	./db/mysql
 	./db/postgres
 	./db/redis
 	./db/sqlite
 	./lol
-	./lol/v2
-	./lol/v2/slog
-	./lol/v2/zerolog
-	./lol/v2/zerolog/apm
+	./lol/slog
+	./lol/zerolog
+	./lol/zerolog/apm
 	./num
 	./rp
 	./rxconfig

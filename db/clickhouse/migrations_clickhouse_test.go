@@ -32,7 +32,7 @@ func TestLaunchClickhouse_UnknownAction(t *testing.T) {
 			cfg := db.MigrationsConfig{Url: "tcp://unreachable.invalid:1"}
 
 			// Act
-			err := LaunchClickhouse(cfg, tt.action, lol.ZeroTestLogger)
+			err := LaunchClickhouse(cfg, tt.action, lol.NewNoopLogger())
 
 			// Assert
 			require.Error(t, err)

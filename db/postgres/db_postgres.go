@@ -19,7 +19,7 @@ func OpenPostgres(uri string, log lol.Logger) (*sql.DB, error) {
 	if err = db.Ping(); err != nil {
 		return nil, fmt.Errorf("failed to ping database: %w", err)
 	} else {
-		log.Debug("postgresql connected")
+		log.Debug().Msg("postgresql connected")
 	}
 
 	return db, nil
@@ -63,7 +63,7 @@ func OpenPgOpts(log lol.Logger, uri string, params PgPoolParams) (*sql.DB, error
 	if err = db.Ping(); err != nil {
 		return nil, fmt.Errorf("failed to ping database: %w", err)
 	} else {
-		log.Debug("postgres connected")
+		log.Debug().Msg("postgres connected")
 	}
 
 	return db, nil

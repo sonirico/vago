@@ -1,10 +1,6 @@
 package streams
 
-import (
-	"context"
-	"errors"
-	"io"
-)
+import "context"
 
 // Reduce applies a reduction function to a ReadStream, accumulating results in a map.
 // The function takes the current map and an item from the stream, returning a new map.
@@ -17,15 +13,10 @@ func Reduce[T, R any](
 ) (R, error) {
 	res := initial
 	for s.Next(ctx) {
-		if err := s.Err(); err != nil {
-			var x R
-			return x, err
-		}
-
 		res = fn(res, s.Data())
 	}
 
-	if err := s.Err(); err != nil && !errors.Is(err, io.EOF) {
+	if err := s.Err(); err != nil {
 		var x R
 		return x, err
 	}

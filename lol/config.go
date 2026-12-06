@@ -1,71 +1,48 @@
 package lol
 
-import (
-	"io"
+import "io"
 
-	"github.com/rs/zerolog"
-)
-
-// config holds the configuration for logger
-type config struct {
-	level           Level
-	env             Env
-	writer          io.Writer
-	fields          Fields
-	apm             bool
-	timeFieldFormat string
+// Config is what every backend needs to build a Logger. Build one with
+// NewConfig and the With* options, or as a literal.
+type Config struct {
+	Level  Level
+	Env    Env
+	Writer io.Writer
+	Fields Fields
+	// TimeFormat is the layout for the timestamp field; empty means the
+	// backend's default.
+	TimeFormat string
 }
 
-func newDefaultConfig() config {
-	return config{
-		level:           LevelInfo,
-		env:             EnvLocal,
-		writer:          io.Discard,
-		fields:          nil,
-		apm:             false,
-		timeFieldFormat: zerolog.TimeFormatUnix,
+// Opt mutates a Config.
+type Opt func(*Config)
+
+// NewConfig returns the default Config (info level, EnvLocal, io.Discard)
+// with opts applied.
+func NewConfig(opts ...Opt) Config {
+	c := Config{Level: LevelInfo, Env: EnvLocal, Writer: io.Discard}
+	for _, opt := range opts {
+		opt(&c)
 	}
+	return c
 }
 
-type Opt func(*config)
-
-// WithLevel sets the logging level
 func WithLevel(level Level) Opt {
-	return func(o *config) {
-		o.level = level
-	}
-}
-
-// WithApm enables APM tracing
-func WithApm() Opt {
-	return func(o *config) {
-		o.apm = true
-	}
-}
-
-// WithWriter sets the output writer for the logger. By default it uses os.Stderr
-func WithWriter(w io.Writer) Opt {
-	return func(o *config) {
-		o.writer = w
-	}
+	return func(c *Config) { c.Level = level }
 }
 
 func WithEnv(env Env) Opt {
-	return func(o *config) {
-		o.env = env
-	}
+	return func(c *Config) { c.Env = env }
 }
 
-// WithFields sets initial fields
+func WithWriter(w io.Writer) Opt {
+	return func(c *Config) { c.Writer = w }
+}
+
 func WithFields(fields Fields) Opt {
-	return func(c *config) {
-		c.fields = fields
-	}
+	return func(c *Config) { c.Fields = fields }
 }
 
-// WithTimeFieldFormat sets the format for time fields
-func WithTimeFieldFormat(format string) Opt {
-	return func(c *config) {
-		c.timeFieldFormat = format
-	}
+func WithTimeFormat(layout string) Opt {
+	return func(c *Config) { c.TimeFormat = layout }
 }

@@ -3,9 +3,8 @@ package streams
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"io"
-	"iter"
 )
 
 type JSONEachRowStream[T any] struct {
@@ -16,20 +15,37 @@ type JSONEachRowStream[T any] struct {
 	decoder *json.Decoder
 
 	err error
+
+	done bool
 }
 
+// Next decodes the next JSON value. The underlying reader is closed when the
+// stream ends: on exhaustion, on an error, or when ctx is done. A caller that
+// stops reading early closes the reader it passed in.
 func (s *JSONEachRowStream[T]) Next(ctx context.Context) bool {
-	s.err = s.decoder.Decode(&s.current)
+	if s.done {
+		return false
+	}
 
-	if s.err != nil {
-		if errClose := s.r.Close(); errClose != nil {
-			s.err = fmt.Errorf("%w: %s", s.err, errClose.Error())
+	if err := ctx.Err(); err != nil {
+		s.finish(err)
+		return false
+	}
+
+	if err := s.decoder.Decode(&s.current); err != nil {
+		if errors.Is(err, io.EOF) {
+			err = nil
 		}
-
+		s.finish(err)
 		return false
 	}
 
 	return true
+}
+
+func (s *JSONEachRowStream[T]) finish(err error) {
+	s.done = true
+	s.err = closeWith(err, s.r)
 }
 
 func (s *JSONEachRowStream[T]) Data() T {
@@ -38,18 +54,6 @@ func (s *JSONEachRowStream[T]) Data() T {
 
 func (s *JSONEachRowStream[T]) Err() error {
 	return s.err
-}
-
-func (s *JSONEachRowStream[T]) Close() error {
-	return s.r.Close()
-}
-
-func (s *JSONEachRowStream[T]) Iter(ctx context.Context) iter.Seq[T] {
-	return Iter(ctx, s)
-}
-
-func (s *JSONEachRowStream[T]) Iter2(ctx context.Context) iter.Seq2[T, error] {
-	return Iter2(ctx, s)
 }
 
 // JSON creates a new JSONEachRowStream that reads from the provided io.ReadCloser.

@@ -23,13 +23,15 @@ type (
 		WithLoggingHooks   bool
 		InternalLogLevel   LogLevel
 		WithMaxPollRecords int
+
+		// OTel enables OpenTelemetry tracing.
+		OTel *OTelConfig
 	}
 
 	Transport struct {
 		cfg      Config
 		producer Producer
 		consumer Consumer
-		apm      *APMConfig
 	}
 
 	Redpanda interface {
@@ -66,19 +68,6 @@ func New(producer Producer, cfg Config, opts ...Option) (Redpanda, error) {
 	return k, nil
 }
 
-func FromOpts(log lol.Logger, opts ...Option) (Redpanda, error) {
-	k := &Transport{}
-
-	k.cfg.Log = log
-
-	for _, opt := range opts {
-		opt.Apply(k)
-
-	}
-
-	return k, nil
-}
-
 func (k *Transport) Ping(ctx context.Context) error {
 	if k.producer != nil {
 		if err := k.producer.Ping(ctx); err != nil {
@@ -104,6 +93,10 @@ func (k *Transport) Publish(ctx context.Context, m Msg) error {
 }
 
 func (k *Transport) Flush(ctx context.Context) error {
+	if k.producer == nil {
+		return nil
+	}
+
 	return k.producer.Flush(ctx)
 }
 
@@ -113,7 +106,6 @@ func (k *Transport) Subscribe(
 	handler ConsumerHandler,
 ) (err error) {
 	if k.consumer != nil {
-		// Nothing to do
 		err = ErrConsumerAlreadyCreated
 		return
 	}
@@ -126,14 +118,10 @@ func (k *Transport) Subscribe(
 		WithLogLevel:                 k.cfg.InternalLogLevel,
 		MaxPollRecords:               k.cfg.WithMaxPollRecords,
 		WithLoggingHooks:             k.cfg.WithLoggingHooks,
+		OTel:                         k.cfg.OTel,
 	}
 
-	k.consumer, err = NewConsumer(
-		k.cfg.Log.WithField("type", "consumer"),
-		cfg,
-		[]string{topic},
-		k.apm,
-	)
+	k.consumer, err = NewConsumer(k.cfg.Log, cfg, []string{topic})
 
 	if err != nil {
 		return
@@ -148,7 +136,7 @@ func (k *Transport) Close() error {
 	}
 
 	if k.producer != nil {
-		k.producer.Close()
+		return k.producer.Close()
 	}
 
 	return nil

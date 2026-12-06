@@ -62,20 +62,41 @@ func TestBulkInsertSQL(t *testing.T) {
 			tableName:    "table",
 			expectedStmt: "",
 			expectedArgs: nil,
-			expectedErr:  assert.AnError, // will check error is not nil
+			expectedErr:  ErrEmptyBulk,
+		},
+		{
+			name: "Row with fewer values than columns returns ErrRowShape",
+			rows: BulkRanger[Bulkable]([]Bulkable{
+				&mockBulkable{ColsVal: []string{"id", "name"}, RowVal: []any{1}},
+			}),
+			tableName:    "table",
+			expectedStmt: "",
+			expectedArgs: nil,
+			expectedErr:  ErrRowShape,
+		},
+		{
+			name: "Row whose columns differ from the first row's returns ErrRowShape",
+			rows: BulkRanger[Bulkable]([]Bulkable{
+				&mockBulkable{ColsVal: []string{"id", "name"}, RowVal: []any{1, "foo"}},
+				&mockBulkable{ColsVal: []string{"name", "id"}, RowVal: []any{"bar", 2}},
+			}),
+			tableName:    "table",
+			expectedStmt: "",
+			expectedArgs: nil,
+			expectedErr:  ErrRowShape,
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			stmt, args, err := BulkInsertSQL(test.rows, test.tableName)
+			stmt, err := BulkInsertSQL(test.rows, test.tableName)
 			if test.expectedErr == nil {
 				assert.Nil(t, err)
 			} else {
-				assert.NotNil(t, err)
+				assert.ErrorIs(t, err, test.expectedErr)
 			}
-			assert.Equal(t, normalizeSQL(test.expectedStmt), normalizeSQL(stmt))
-			assert.Equal(t, test.expectedArgs, args)
+			assert.Equal(t, normalizeSQL(test.expectedStmt), normalizeSQL(stmt.Query))
+			assert.Equal(t, test.expectedArgs, stmt.Args)
 		})
 	}
 }
@@ -92,9 +113,9 @@ func ExampleBulkInsertSQL() {
 			RowVal:  []any{2, "bar", 200},
 		},
 	})
-	query, args, _ := BulkInsertSQL(rows, "my_table")
-	fmt.Println("SQL:", normalizeSQL(query))
-	fmt.Println("ARGS:", args)
+	stmt, _ := BulkInsertSQL(rows, "my_table")
+	fmt.Println("SQL:", normalizeSQL(stmt.Query))
+	fmt.Println("ARGS:", stmt.Args)
 	// Output:
 	// SQL: INSERT INTO my_table (id,name,value) VALUES ($1,$2,$3),($4,$5,$6)
 	// ARGS: [1 foo 100 2 bar 200]

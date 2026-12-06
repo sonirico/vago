@@ -2,6 +2,7 @@ package streams
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -72,4 +73,66 @@ func ExampleJSON() {
 	// Person: Alice, Age: 25
 	// Person: Bob, Age: 30
 	// Person: Charlie, Age: 35
+}
+
+func TestJSONEachRowStreamClosesReaderWhenStreamEnds(t *testing.T) {
+	closeErr := errors.New("close failed")
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	tests := []struct {
+		name        string
+		data        string
+		ctx         context.Context
+		closeErr    error
+		expectItems int
+		expectErr   error
+	}{
+		{name: "exhaustion", data: `{"a":1} {"a":2}`, ctx: context.Background(), expectItems: 2},
+		{name: "ctx done", data: `{"a":1}`, ctx: cancelled, expectErr: context.Canceled},
+		{
+			name:        "close error joins the terminal error",
+			data:        `{"a":1}`,
+			ctx:         context.Background(),
+			closeErr:    closeErr,
+			expectItems: 1,
+			expectErr:   closeErr,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			spy := newTestCloseSpy(tt.data, tt.closeErr)
+			s := JSON[map[string]int](spy)
+
+			// Act
+			items, err := Consume(tt.ctx, s)
+
+			// Assert
+			assert.Len(t, items, tt.expectItems)
+			assert.Equal(t, 1, spy.closed, "reader should be closed exactly once")
+			if tt.expectErr == nil {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorIs(t, err, tt.expectErr)
+			}
+		})
+	}
+
+	t.Run("decode error closes the reader and ends the stream", func(t *testing.T) {
+		// Arrange
+		spy := newTestCloseSpy(`{"a":1} {not json`, nil)
+		s := JSON[map[string]int](spy)
+
+		// Act
+		items, err := Consume(context.Background(), s)
+
+		// Assert
+		assert.Len(t, items, 1)
+		assert.Error(t, err)
+		assert.NotErrorIs(t, err, io.EOF)
+		assert.Equal(t, 1, spy.closed)
+		assert.False(t, s.Next(context.Background()))
+	})
 }

@@ -3,72 +3,35 @@ package streams
 import (
 	"context"
 	"io"
-	"iter"
 )
 
-type (
-	FlattenerStream[T any] struct {
-		inner  ReadStream[[]T]
-		data   []T
-		cursor int
-		next   bool
-	}
-)
+// Flatten returns a ReadStream that yields the items of every slice src yields,
+// in order, skipping empty slices. Its terminal error is src's.
+func Flatten[T any](src ReadStream[[]T]) ReadStream[T] {
+	return &flattenStream[T]{src: src}
+}
 
-func (s *FlattenerStream[T]) Next(ctx context.Context) bool {
-	if len(s.data) == 0 || s.cursor == len(s.data)-1 {
-		if s.next = s.inner.Next(ctx); s.next {
-			s.data = s.inner.Data()
-			s.cursor = 0
+type flattenStream[T any] struct {
+	src  ReadStream[[]T]
+	cur  []T
+	data T
+}
 
-			if len(s.data) == 0 {
-				return s.Next(ctx)
-			}
-		} else {
-			s.data = s.data[:0]
+func (s *flattenStream[T]) Next(ctx context.Context) bool {
+	for len(s.cur) == 0 {
+		if !s.src.Next(ctx) {
+			return false
 		}
-	} else {
-		s.cursor++
+		s.cur = s.src.Data()
 	}
-
-	if !s.next && len(s.data) == 0 {
-		return false
-	}
-
+	s.data = s.cur[0]
+	s.cur = s.cur[1:]
 	return true
 }
 
-func (s *FlattenerStream[T]) Data() T {
-	return s.data[s.cursor]
-}
+func (s *flattenStream[T]) Data() T { return s.data }
 
-func (s *FlattenerStream[T]) Err() error {
-	return s.inner.Err()
-}
-
-func (s *FlattenerStream[T]) Close() error {
-	return s.inner.Close()
-}
-
-func (s *FlattenerStream[T]) Iter(ctx context.Context) iter.Seq[T] {
-	return Iter(ctx, s)
-}
-
-func (s *FlattenerStream[T]) Iter2(ctx context.Context) iter.Seq2[T, error] {
-	return Iter2(ctx, s)
-}
-
-// Flatten creates a new ReadStream that flattens slices from the inner stream.
-// It takes a ReadStream[[]T] and converts it to ReadStream[T] by emitting each
-// element from the inner slices individually.
-//
-// This is useful when you have a stream of slices and want to process each
-// individual element, such as flattening batched data or expanding grouped results.
-func Flatten[T any](inner ReadStream[[]T]) ReadStream[T] {
-	return &FlattenerStream[T]{
-		inner: inner,
-	}
-}
+func (s *flattenStream[T]) Err() error { return s.src.Err() }
 
 func FlattenFactory[T any](
 	inner ReadStreamFactory[[]T],
@@ -77,5 +40,3 @@ func FlattenFactory[T any](
 		return Flatten[T](inner(readCloser))
 	}
 }
-
-var _ ReadStream[any] = new(FlattenerStream[any])

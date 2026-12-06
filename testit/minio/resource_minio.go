@@ -3,6 +3,7 @@ package minio
 import (
 	"context"
 	"fmt"
+	"github.com/sonirico/vago/lol"
 	"net"
 	"net/http"
 
@@ -30,7 +31,7 @@ const InternalEndpoint = "minio:9000"
 type Config struct {
 	Repository   string
 	Tag          string
-	Logger       testit.Logger
+	Logger       lol.Logger
 	SetEnvFunc   testit.SetEnvFunc
 	RootUser     string
 	RootPassword string
@@ -49,7 +50,7 @@ func WithImage(repository, tag string) Opt {
 }
 
 // WithLogger sets the logger.
-func WithLogger(log testit.Logger) Opt {
+func WithLogger(log lol.Logger) Opt {
 	return opts.Fn[Config](func(c *Config) {
 		c.Logger = log
 	})
@@ -85,7 +86,7 @@ func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 	cfg := Config{
 		Repository:   defaultRepository,
 		Tag:          defaultTag,
-		Logger:       testit.NewNoopLogger(),
+		Logger:       lol.NewNoopLogger(),
 		SetEnvFunc:   func(dockerhost string, resource *dockertest.Resource) {},
 		RootUser:     defaultRootUser,
 		RootPassword: defaultRootPassword,
@@ -128,7 +129,7 @@ func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 		RetryFunc: func(dockerhost string, resource *dockertest.Resource) testit.RetryOp {
 			url := fmt.Sprintf("http://%s/minio/health/live", Endpoint(dockerhost, resource))
 			return func() error {
-				log.Infof("minio: trying to connect to %s", url)
+				log.Info().Msgf("minio: trying to connect to %s", url)
 
 				resp, err := http.Get(url)
 				if err != nil {
@@ -136,7 +137,7 @@ func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 				}
 				defer func() {
 					if closeErr := resp.Body.Close(); closeErr != nil {
-						log.Errorf("minio: close health response body: %s", closeErr)
+						log.Error().Msgf("minio: close health response body: %s", closeErr)
 					}
 				}()
 
@@ -151,7 +152,7 @@ func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 			if len(cfg.Buckets) == 0 {
 				return nil
 			}
-			log.Infof("minio: creating %d buckets", len(cfg.Buckets))
+			log.Info().Msgf("minio: creating %d buckets", len(cfg.Buckets))
 			return createBuckets(dockerhost, resource, cfg)
 		},
 		SetEnvFunc: cfg.SetEnvFunc,

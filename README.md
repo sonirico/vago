@@ -33,7 +33,6 @@ This project leverages Go workspaces to provide **isolated dependencies** for ea
 - [🗃️ Db](#db) - 6 functions
 - [🪾 Ent](#ent) - 18 functions
 - [🪄 Fp](#fp) - 15 functions
-- [📋 Lol](#lol) - 4 functions
 - [🗝️ Maps](#maps) - 12 functions
 - [🔢 Num](#num) - 14 functions
 - [👉 Ptr](#ptr) - 2 functions
@@ -208,61 +207,67 @@ func ExampleOrDefault() {
 
 ## <a name="db"></a>🗃️ Db
 
-Package db provides a unified set of abstractions, interfaces, and utilities for database access,
-transaction management, migrations, and efficient bulk operations across multiple backends.
+Package db provides the backend-agnostic contract, transaction management,
+and efficient bulk operations shared by every database backend this
+module supports. It has no database driver dependency: connecting to an
+actual backend is the job of the sibling backend modules below.
 
 Features:
-  - Backend-agnostic interfaces for SQL (Postgres, SQLite, ClickHouse), MongoDB, and Redis.
+  - Backend-agnostic interfaces (Handler, Querier, Tx, Stmt, Result, Rows, Row).
   - Context and transaction management with hooks for after-commit actions.
   - Executor interfaces for read-only, read-write, and transactional operations.
   - Bulk DML helpers: efficient bulk insert, update, and upsert with conflict handling.
-  - Migration helpers for Postgres, SQLite and ClickHouse using golang-migrate.
+  - Migration primitives (Action, MigrationsConfig, ValidateMigrationAction) shared by
+    the backend-specific migration runners.
   - Type utilities for nullable JSON, array types, and custom scanning.
   - Common error types and helpers for consistent error handling.
   - Query helpers for generic, type-safe data access patterns.
 
 Main Interfaces:
-  - Handler, Querier, Tx, Result, Rows, Row: Abstract over database drivers.
+  - Handler, Querier, Tx, Stmt, Result, Rows, Row: Abstract over database drivers.
   - Context: Extends context.Context with database query and transaction hooks.
   - Executor, ExecutorRO, ExecutorRW: Transactional execution patterns.
-  - Bulkable, BulkableRanger: Bulk DML abstractions.
+  - Bulkable, BulkableRanger, Upsertable, UpsertableRanger: Bulk DML abstractions.
+  - Statement: a SQL query with its bound args, as returned by the bulk statement builders.
 
-Backend Adapters:
-  - db_pgx.go: Postgres (pgx) support
-  - db_clickhouse.go: ClickHouse support
-  - db_sqlite.go: SQLite support (modernc.org/sqlite, pure Go)
-  - db_mongo.go: MongoDB support
-  - db_redis.go: Redis support
+Backend Modules:
+  - github.com/sonirico/vago/db/postgres: Postgres (pgx and database/sql) support and migrations
+  - github.com/sonirico/vago/db/clickhouse: ClickHouse support, including its HTTP client and migrations
+  - github.com/sonirico/vago/db/sqlite: SQLite (modernc.org/sqlite, pure Go) support and migrations
+  - github.com/sonirico/vago/db/mysql: MySQL support, including DSN formatting, query builders and bulk insert
+  - github.com/sonirico/vago/db/mongo: MongoDB support
+  - github.com/sonirico/vago/db/redis: Redis support
 
 Utilities:
   - utils_bulk_insert.go, utils_bulk_update.go, utils_bulk_upsert.go: Bulk DML
   - utils_in_clause.go, utils_order_clause.go, utils_query.go: Query helpers
   - types.go: NullJSON, NullJSONArray, and more
-  - errors.go: Common error values and helpers
-  - migrate.go, migrations_postgres.go, migrations_sqlite.go, migrations_clickhouse.go: Migration helpers
+  - errors.go: Common error values and helpers, including IsConnectionError
+  - migrate.go: Migration primitives shared by the backend-specific migration runners
 
 Example:
 
 	import (
 	    "github.com/sonirico/vago/db"
+	    "github.com/sonirico/vago/db/postgres"
 	    "github.com/sonirico/vago/lol"
 	)
 
-	// Setup a logger and a database handler (e.g., pgx)
-	logger := lol.NewLogger()
-	handler, _ := db.OpenPgxConn(logger, "postgres://user:pass@localhost/db", false)
-	executor := db.NewExecutor(logger, handler)
+	Setup a logger and a database handler (e.g., pgx)
+	logger := zerolog.New(lol.NewConfig()) github.com/sonirico/vago/lol/zerolog
+	handler, _ := postgres.OpenPgx(logger, "postgres://user:pass@localhost/db")
+	executor := db.NewExecutor(handler)
 
-	// Run a transactional operation: either all operations succeed, or none are applied
-	err := executor.DoWithTx(ctx, func(ctx db.Context) error {
-	    // Multiple DB operations in a transaction
+	Run a transactional operation: either all operations succeed, or none are applied
+	err := executor.DoTx(ctx, func(ctx db.Context) error {
+	    Multiple DB operations in a transaction
 	    if _, err := ctx.Querier().ExecContext(ctx, "INSERT INTO users (name) VALUES ($1)", "alice"); err != nil {
 	        return err
 	    }
 	    if _, err := ctx.Querier().ExecContext(ctx, "INSERT INTO accounts (user) VALUES ($1)", "alice"); err != nil {
 	        return err
 	    }
-	    // If any error is returned, all changes are rolled back
+	    If any error is returned, all changes are rolled back
 	    return nil
 	})
 
@@ -295,9 +300,9 @@ func ExampleBulkInsertSQL() {
 			RowVal:  []any{2, "bar", 200},
 		},
 	})
-	query, args, _ := BulkInsertSQL(rows, "my_table")
-	fmt.Println("SQL:", normalizeSQL(query))
-	fmt.Println("ARGS:", args)
+	stmt, _ := BulkInsertSQL(rows, "my_table")
+	fmt.Println("SQL:", normalizeSQL(stmt.Query))
+	fmt.Println("ARGS:", stmt.Args)
 	// Output:
 	// SQL: INSERT INTO my_table (id,name,value) VALUES ($1,$2,$3),($4,$5,$6)
 	// ARGS: [1 foo 100 2 bar 200]
@@ -332,9 +337,9 @@ func ExampleBulkUpdateSQL() {
 			vals: []any{2, "baz", 200, "qux"},
 		},
 	}
-	query, args, _ := BulkUpdateSQL(rows, "my_table")
-	fmt.Println("SQL:", normalizeSQL(query))
-	fmt.Println("ARGS:", args)
+	stmt, _ := BulkUpdateSQL(rows, "my_table")
+	fmt.Println("SQL:", normalizeSQL(stmt.Query))
+	fmt.Println("ARGS:", stmt.Args)
 	// Output:
 	// SQL: UPDATE my_table SET value = bulk_update_tmp.value::int,name = bulk_update_tmp.name::text FROM (VALUES ($1::int, $2::int, $3::text), ($4::int, $5::int, $6::text)) as bulk_update_tmp(id, value, name) WHERE my_table.id::int = bulk_update_tmp.id::int
 	// ARGS: [1 foo 100 bar 2 baz 200 qux]
@@ -357,7 +362,7 @@ Example for BulkUpsertSQL with update on conflict clause
 
 ```go
 func ExampleBulkUpsertSQL() {
-	rows := BulkRanger[Bulkable]([]Bulkable{
+	rows := UpsertRanger[Upsertable]([]Upsertable{
 		&mockBulkable{
 			PKVal:         []string{"id"},
 			UniqueKeysVal: []string{"unique_key"},
@@ -367,16 +372,16 @@ func ExampleBulkUpsertSQL() {
 		},
 	})
 	onConflictUpdate := false
-	query, args, _ := BulkUpsertSQL(rows, "my_table", onConflictUpdate)
-	fmt.Println("SQL:", normalizeSQL(query))
-	fmt.Println("ARGS:", args)
+	stmt, _ := BulkUpsertSQL(rows, "my_table", onConflictUpdate)
+	fmt.Println("SQL:", normalizeSQL(stmt.Query))
+	fmt.Println("ARGS:", stmt.Args)
 
 	fmt.Println("--")
 
 	onConflictUpdate = true
-	query, args, _ = BulkUpsertSQL(rows, "my_table", onConflictUpdate)
-	fmt.Println("SQL:", normalizeSQL(query))
-	fmt.Println("ARGS:", args)
+	stmt, _ = BulkUpsertSQL(rows, "my_table", onConflictUpdate)
+	fmt.Println("SQL:", normalizeSQL(stmt.Query))
+	fmt.Println("ARGS:", stmt.Args)
 
 	// Output:
 	// SQL: INSERT INTO my_table (id,unique_key,value) VALUES ($1,$2,$3) ON CONFLICT (unique_key) DO NOTHING RETURNING id,unique_key,value
@@ -396,7 +401,7 @@ func ExampleBulkUpsertSQL() {
 
 #### db Executor
 
-Example for Do and DoWithTx usage with a database service and context.
+Example for Do and DoTx usage with a database service and context.
 
 
 <details><summary>Code</summary>
@@ -406,13 +411,12 @@ func ExampleExecutor() {
 	db, mock, _ := sqlmock.New(
 		sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
 	defer db.Close()
-	log := lol.ZeroTestLogger
 
 	// Setup mock expectations
 	mock.ExpectQuery("SELECT 1;").
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
 
-	ex := newDatabaseSqlExecutor(log, db)
+	ex := newDatabaseSqlExecutor(db)
 
 	err := ex.Do(context.Background(), func(ctx Context) error {
 		var n int
@@ -426,15 +430,15 @@ func ExampleExecutor() {
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(2))
 	mock.ExpectCommit()
 
-	err = ex.DoWithTx(context.Background(), func(ctx Context) error {
+	err = ex.DoTx(context.Background(), func(ctx Context) error {
 		var n int
 		return ctx.Querier().QueryRowContext(ctx, "SELECT 2;").Scan(&n)
 	})
-	fmt.Println("DoWithTx error:", err)
+	fmt.Println("DoTx error:", err)
 
 	// Output:
 	// Do error: <nil>
-	// DoWithTx error: <nil>
+	// DoTx error: <nil>
 }
 ```
 
@@ -1601,304 +1605,6 @@ func ExampleSome() {
 	// Output:
 	// Has value: true
 	// Value: Hello, World!
-}
-```
-
-</details>
-
-
-[⬆️ Back to Top](#table-of-contents)
-
----
-
-
-[⬆️ Back to Top](#table-of-contents)
-
-
-<br/>
-
-## <a name="lol"></a>📋 Lol
-
-Package lol (lots of logs) provides a unified logging interface with multiple backends.
-
-This package offers a simple, structured logging interface that can be backed by
-different logging implementations. Currently it supports zerolog as the primary backend.
-
-Key features:
-- Structured logging with fields
-- Multiple log levels (trace, debug, info, warn, error, fatal, panic)
-- APM trace context integration
-- Environment-aware configuration
-- Testing utilities
-
-Basic usage:
-
-	logger := lol.NewZerolog(
-		lol.WithFields(lol.Fields{"service": "myapp"}),
-		lol.WithEnv("production"),
-		lol.WithLevel("info"),
-		lol.WithWriter(os.Stdout),
-		lol.WithAPM(lol.APMConfig{Enabled: true}),
-	)
-
-	logger.Info("Application started")
-	logger.WithField("user_id", 123).Warn("User action")
-
-For testing:
-
-	testLogger := lol.NewTest()
-	testLogger.Error("This won't be printed")
-
-
-### Functions
-
-- [Logger_Trace](#lol-logger_trace)
-- [Logger_WithField](#lol-logger_withfield)
-- [Logger_WithTrace](#lol-logger_withtrace)
-- [NewZerolog](#lol-newzerolog)
-
-#### lol Logger_Trace
-
-ExampleLogger_Trace demonstrates different log levels
-
-
-<details><summary>Code</summary>
-
-```go
-func ExampleLogger_Trace() {
-	var buf bytes.Buffer
-
-	logger := NewZerolog(
-		WithFields(Fields{"component": "auth"}),
-		WithEnv(EnvDev),
-		WithLevel(LevelTrace), // Set to trace level to see all messages
-		WithWriter(&buf),
-	)
-
-	// Log at different levels
-	logger.Trace("Entering authentication function")
-	logger.Debug("Validating user credentials")
-	logger.Info("User authentication successful")
-	logger.Warn("Rate limit approaching")
-	logger.Error("Authentication failed")
-
-	output := buf.String()
-	fmt.Printf(
-		"Contains trace message: %t\n",
-		bytes.Contains([]byte(output), []byte("Entering authentication")),
-	)
-	fmt.Printf(
-		"Contains debug message: %t\n",
-		bytes.Contains([]byte(output), []byte("Validating user")),
-	)
-	fmt.Printf(
-		"Contains info message: %t\n",
-		bytes.Contains([]byte(output), []byte("authentication successful")),
-	)
-	fmt.Printf("Contains warn message: %t\n", bytes.Contains([]byte(output), []byte("Rate limit")))
-	fmt.Printf(
-		"Contains error message: %t\n",
-		bytes.Contains([]byte(output), []byte("Authentication failed")),
-	)
-
-	// Output:
-	// Contains trace message: true
-	// Contains debug message: true
-	// Contains info message: true
-	// Contains warn message: true
-	// Contains error message: true
-}
-```
-
-</details>
-
-
-[⬆️ Back to Top](#table-of-contents)
-
----
-
-#### lol Logger_WithField
-
-ExampleLogger_WithField demonstrates adding contextual fields to log messages
-
-
-<details><summary>Code</summary>
-
-```go
-func ExampleLogger_WithField() {
-	var buf bytes.Buffer
-
-	logger := NewZerolog(
-		WithFields(Fields{"app": "demo"}),
-		WithEnv(EnvDev),
-		WithLevel(LevelDebug),
-		WithWriter(&buf),
-	)
-
-	// Chain multiple fields
-	enrichedLogger := logger.WithField("request_id", "req-123").
-		WithField("user_agent", "test-client")
-	enrichedLogger.Info("Processing request")
-
-	// Add more context
-	enrichedLogger.WithField("duration_ms", 45).Info("Request completed")
-
-	output := buf.String()
-	fmt.Printf(
-		"Output contains 'request_id': %t\n",
-		bytes.Contains([]byte(output), []byte("request_id")),
-	)
-	fmt.Printf(
-		"Output contains 'user_agent': %t\n",
-		bytes.Contains([]byte(output), []byte("user_agent")),
-	)
-	fmt.Printf(
-		"Output contains 'duration_ms': %t\n",
-		bytes.Contains([]byte(output), []byte("duration_ms")),
-	)
-
-	// Output:
-	// Output contains 'request_id': true
-	// Output contains 'user_agent': true
-	// Output contains 'duration_ms': true
-}
-```
-
-</details>
-
-
-[⬆️ Back to Top](#table-of-contents)
-
----
-
-#### lol Logger_WithTrace
-
-ExampleLogger_WithTrace demonstrates APM trace context integration
-
-
-<details><summary>Code</summary>
-
-```go
-func ExampleLogger_WithTrace() {
-	var buf bytes.Buffer
-
-	logger := NewZerolog(
-		WithFields(Fields{"service": "payment-service"}),
-		WithEnv(EnvDev),
-		WithLevel(LevelInfo),
-		WithWriter(&buf),
-		WithApm(), // Enable APM tracing
-	)
-
-	// Create an APM transaction (simulating real APM integration)
-	tracer := apm.DefaultTracer()
-	tx := tracer.StartTransaction("payment-processing", "request")
-	defer tx.End()
-
-	// Create context with the transaction
-	ctx := apm.ContextWithTransaction(context.Background(), tx)
-
-	// Start a span for more detailed tracing
-	span, ctx := apm.StartSpan(ctx, "payment-validation", "internal")
-	defer span.End()
-
-	// Create a logger with trace context
-	tracedLogger := logger.WithTrace(ctx)
-
-	// Log with trace context - these should include APM trace fields
-	tracedLogger.Info("Processing payment request")
-	tracedLogger.WithField("payment_id", "pay_123").
-		WithField("amount", 99.99).
-		Info("Payment validation started")
-
-	// Log without trace context for comparison
-	logger.Info("Regular log message without trace context")
-
-	output := buf.String()
-	fmt.Printf(
-		"Output contains 'Processing payment': %t\n",
-		bytes.Contains([]byte(output), []byte("Processing payment")),
-	)
-	fmt.Printf(
-		"Output contains 'payment_id': %t\n",
-		bytes.Contains([]byte(output), []byte("payment_id")),
-	)
-	fmt.Printf(
-		"Output contains 'service': %t\n",
-		bytes.Contains([]byte(output), []byte("service")),
-	)
-
-	// Check for APM trace fields in the output
-	// The apmzerolog hook should add these fields when WithTrace is used
-	fmt.Printf(
-		"Output contains trace information: %t\n",
-		bytes.Contains([]byte(output), []byte("trace")) ||
-			bytes.Contains([]byte(output), []byte("transaction")) ||
-			bytes.Contains([]byte(output), []byte("span")),
-	)
-
-	// Output:
-	// Output contains 'Processing payment': true
-	// Output contains 'payment_id': true
-	// Output contains 'service': true
-	// Output contains trace information: true
-}
-```
-
-</details>
-
-
-[⬆️ Back to Top](#table-of-contents)
-
----
-
-#### lol NewZerolog
-
-ExampleNewZerolog demonstrates creating a structured logger with zerolog backend
-
-
-<details><summary>Code</summary>
-
-```go
-func ExampleNewZerolog() {
-	// Create a logger with custom fields and configuration
-	var buf bytes.Buffer
-
-	logger := NewZerolog(
-		WithFields(Fields{"service": "example-app", "version": "1.0.0"}),
-		WithEnv(EnvProd),
-		WithLevel(LevelInfo),
-		WithWriter(&buf),
-	)
-
-	// Log some messages
-	logger.Info("Application started successfully")
-	logger.WithField("user_id", 123).WithField("action", "login").Info("User logged in")
-	logger.Warn("This is a warning message")
-
-	fmt.Printf(
-		"Logged output contains 'Application started': %t\n",
-		bytes.Contains(buf.Bytes(), []byte("Application started")),
-	)
-	fmt.Printf(
-		"Logged output contains 'user_id': %t\n",
-		bytes.Contains(buf.Bytes(), []byte("user_id")),
-	)
-	fmt.Printf(
-		"Logged output contains 'service': %t\n",
-		bytes.Contains(buf.Bytes(), []byte("service")),
-	)
-
-	fmt.Printf(
-		"Logged output contains 'version': %t\n",
-		bytes.Contains(buf.Bytes(), []byte("version")),
-	)
-
-	// Output:
-	// Logged output contains 'Application started': true
-	// Logged output contains 'user_id': true
-	// Logged output contains 'service': true
-	// Logged output contains 'version': true
 }
 ```
 
@@ -3448,11 +3154,11 @@ Package streams provides interfaces and types for reading and writing streams of
 
 ### Functions
 
-- [Batch](#streams-batch)
 - [CSV](#streams-csv)
 - [CSVTransform](#streams-csvtransform)
 - [CSVTransform_tabSeparated](#streams-csvtransform_tabseparated)
-- [ConsumeErrSkip](#streams-consumeerrskip)
+- [Channel](#streams-channel)
+- [Chunk](#streams-chunk)
 - [DB](#streams-db)
 - [Filter](#streams-filter)
 - [FilterMap](#streams-filtermap)
@@ -3463,8 +3169,8 @@ Package streams provides interfaces and types for reading and writing streams of
 - [JSONTransform](#streams-jsontransform)
 - [Lines](#streams-lines)
 - [Map](#streams-map)
-- [MemWriter](#streams-memwriter)
 - [Multicast](#streams-multicast)
+- [NewMemSink](#streams-newmemsink)
 - [Pipe](#streams-pipe)
 - [PipeCSV](#streams-pipecsv)
 - [PipeJSON](#streams-pipejson)
@@ -3474,42 +3180,6 @@ Package streams provides interfaces and types for reading and writing streams of
 - [ReduceMap](#streams-reducemap)
 - [ReduceSlice](#streams-reduceslice)
 - [WriteAll](#streams-writeall)
-
-#### streams Batch
-
-ExampleBatch demonstrates grouping stream elements into batches.
-
-
-<details><summary>Code</summary>
-
-```go
-func ExampleBatch() {
-	// Create a stream from a slice of integers
-	data := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-	stream := MemReader(data, nil)
-
-	// Group into batches of 3
-	batchStream := Batch(stream, 3)
-
-	// Collect the results
-	result, _ := Consume(context.Background(), batchStream)
-	for i, batch := range result {
-		fmt.Printf("Batch %d: %v\n", i+1, batch)
-	}
-	// Output:
-	// Batch 1: [1 2 3]
-	// Batch 2: [4 5 6]
-	// Batch 3: [7 8 9]
-	// Batch 4: [10]
-}
-```
-
-</details>
-
-
-[⬆️ Back to Top](#table-of-contents)
-
----
 
 #### streams CSV
 
@@ -3565,7 +3235,7 @@ func ExampleCSVTransform() {
 		{ID: 2, Name: "Bob Smith", Department: "Marketing", Salary: 65000.00},
 		{ID: 3, Name: "Charlie Brown", Department: "Engineering", Salary: 80000.00},
 	}
-	stream := MemReader(employees, nil)
+	stream := NewMemStream(employees...)
 
 	// Transform to CSV with comma separator
 	transform := CSVTransform(stream, CSVSeparatorComma)
@@ -3602,7 +3272,7 @@ func ExampleCSVTransform_tabSeparated() {
 		{SKU: "MOUSE-002", Name: "Wireless Mouse", Price: 49.99},
 		{SKU: "KEYBOARD-003", Name: "Mechanical Keyboard", Price: 129.99},
 	}
-	stream := MemReader(products, nil)
+	stream := NewMemStream(products...)
 
 	// Transform to CSV with tab separator
 	transform := CSVTransform(stream, CSVSeparatorTab)
@@ -3623,47 +3293,69 @@ func ExampleCSVTransform_tabSeparated() {
 
 ---
 
-#### streams ConsumeErrSkip
+#### streams Channel
 
-ExampleConsumeErrSkip demonstrates consuming a stream while skipping errors.
+ExampleChannel demonstrates reading values from a channel.
 
 
 <details><summary>Code</summary>
 
 ```go
-func ExampleConsumeErrSkip() {
-	// Create a filter stream that may produce errors
-	reader := strings.NewReader("1\n2\ninvalid\n4\n5")
-	numbersStream := Lines(reader)
+func ExampleChannel() {
+	// Create a channel and send data to it
+	ch := make(chan int, 3)
+	ch <- 10
+	ch <- 20
+	ch <- 30
+	close(ch)
 
-	// Create a filter that converts strings to numbers (may fail)
-	filterStream := FilterMap(numbersStream, func(s string) (int, bool) {
-		// Simulate conversion that might fail
-		if s == "invalid" {
-			return 0, false // This will be skipped
-		}
-		// Simple conversion for demonstration
-		switch s {
-		case "1":
-			return 1, true
-		case "2":
-			return 2, true
-		case "4":
-			return 4, true
-		case "5":
-			return 5, true
-		default:
-			return 0, false
-		}
-	})
+	// Create a stream from the channel
+	stream := Channel[int](ch)
 
-	// Consume all valid numbers, skipping errors
-	numbers := ConsumeErrSkip(context.Background(), filterStream)
-
-	fmt.Printf("Valid numbers: %v\n", numbers)
-
+	// Process all values from the channel
+	for stream.Next(context.Background()) {
+		fmt.Println(stream.Data())
+	}
 	// Output:
-	// Valid numbers: [1 2 4 5]
+	// 10
+	// 20
+	// 30
+}
+```
+
+</details>
+
+
+[⬆️ Back to Top](#table-of-contents)
+
+---
+
+#### streams Chunk
+
+ExampleChunk demonstrates grouping stream elements into chunks of a fixed size.
+
+
+<details><summary>Code</summary>
+
+```go
+func ExampleChunk() {
+	// Create a stream from a slice of integers
+	data := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
+	stream := NewMemStream(data...)
+
+	// Group into chunks of 3
+	chunkStream := Chunk(stream, 3)
+
+	// Collect the results
+	result, _ := Consume(context.Background(), chunkStream)
+	for i, chunk := range result {
+		fmt.Printf("Chunk %d: %v\n", i+1, chunk)
+	}
+	// Output:
+	// Chunk 1: [1 2 3]
+	// Chunk 2: [4 5 6]
+	// Chunk 3: [7 8 9]
+	// Chunk 4: [10]
 }
 ```
 
@@ -3733,10 +3425,10 @@ ExampleFilter demonstrates filtering a stream of integers to keep only even numb
 func ExampleFilter() {
 	// Create a stream from a slice of integers
 	data := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Filter to keep only even numbers
-	evenStream := Filter(stream, func(n int) bool {
+	evenStream := Filter(stream, func(_ context.Context, n int) bool {
 		return n%2 == 0
 	})
 
@@ -3756,7 +3448,7 @@ func ExampleFilter() {
 
 #### streams FilterMap
 
-ExampleFilterMap demonstrates filtering and transforming in a single operation.
+ExampleFilterMap demonstrates filtering and transforming elements in a single step.
 
 
 <details><summary>Code</summary>
@@ -3765,10 +3457,10 @@ ExampleFilterMap demonstrates filtering and transforming in a single operation.
 func ExampleFilterMap() {
 	// Create a stream from a slice of integers
 	data := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Filter even numbers and convert them to strings
-	evenStrings := FilterMap(stream, func(n int) (string, bool) {
+	evenStrings := FilterMap(stream, func(_ context.Context, n int) (string, bool) {
 		if n%2 == 0 {
 			return strconv.Itoa(n), true
 		}
@@ -3800,7 +3492,7 @@ ExampleFlatten demonstrates flattening a stream of slices.
 func ExampleFlatten() {
 	// Create a stream from a slice of slices
 	data := [][]int{{1, 2}, {3, 4, 5}, {6}, {7, 8, 9}}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Flatten the slices
 	flattened := Flatten(stream)
@@ -3830,7 +3522,7 @@ ExampleGroup demonstrates grouping consecutive items with the same key.
 func ExampleGroup() {
 	// Create a stream from a slice of strings
 	data := []string{"apple", "apricot", "banana", "blueberry", "cherry", "coconut"}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Group by first letter
 	Grouped := Group(stream, func(s string) rune {
@@ -3921,7 +3613,7 @@ func ExampleJSONEachRowTransform() {
 		{Timestamp: "2025-06-28T10:01:00Z", Level: "WARN", Message: "High memory usage detected"},
 		{Timestamp: "2025-06-28T10:02:00Z", Level: "ERROR", Message: "Database connection failed"},
 	}
-	stream := MemReader(logs, nil)
+	stream := NewMemStream(logs...)
 
 	// Transform to JSON lines format and write to stdout
 	transform := JSONEachRowTransform(stream)
@@ -3962,7 +3654,7 @@ func ExampleJSONTransform() {
 		{ID: 2, Name: "Bob"},
 		{ID: 3, Name: "Charlie"},
 	}
-	stream := MemReader(people, nil)
+	stream := NewMemStream(people...)
 
 	// Transform to JSON and write to stdout
 	transform := JSONTransform(stream)
@@ -4021,10 +3713,10 @@ ExampleMap demonstrates transforming elements in a stream.
 func ExampleMap() {
 	// Create a stream from a slice of integers
 	data := []int{1, 2, 3, 4, 5}
-	stream := MemReader(data, nil)
+	stream := NewMemStream(data...)
 
 	// Transform integers to their string representation
-	stringStream := Map(stream, func(n int) string {
+	stringStream := Map(stream, func(_ context.Context, n int) string {
 		return fmt.Sprintf("number_%d", n)
 	})
 
@@ -4032,42 +3724,6 @@ func ExampleMap() {
 	result, _ := Consume(context.Background(), stringStream)
 	fmt.Println(result)
 	// Output: [number_1 number_2 number_3 number_4 number_5]
-}
-```
-
-</details>
-
-
-[⬆️ Back to Top](#table-of-contents)
-
----
-
-#### streams MemWriter
-
-ExampleMemWriter demonstrates writing items to memory.
-
-
-<details><summary>Code</summary>
-
-```go
-func ExampleMemWriter() {
-	// Create a memory writer for strings
-	writer := MemWriter[string]()
-
-	// Write some items
-	items := []string{"hello", "world", "from", "memory"}
-	for _, item := range items {
-		writer.Write(context.Background(), item)
-	}
-
-	// Get all items
-	result := writer.Items()
-
-	fmt.Printf("Items written: %d\n", len(result))
-	fmt.Printf("Items: %v\n", result)
-	// Output:
-	// Items written: 4
-	// Items: [hello world from memory]
 }
 ```
 
@@ -4091,27 +3747,62 @@ func ExampleMulticast() {
 	reader := strings.NewReader("1\n2\n3\n4\n5")
 	source := Lines(reader)
 
-	// Create two memory writers to collect data separately
-	dest1 := MemWriter[string]()
-	dest2 := MemWriter[string]()
+	// Create two memory sinks to collect data separately
+	dest1 := NewMemSink[string]()
+	dest2 := NewMemSink[string]()
 
 	// Multicast the stream to both destinations
-	counts, err := Multicast(context.Background(), source, dest1, dest2)
+	err := Multicast(context.Background(), source, dest1, dest2)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return
 	}
 
-	fmt.Printf("Written to dest1: %d items\n", counts[0])
-	fmt.Printf("Written to dest2: %d items\n", counts[1])
 	fmt.Printf("Dest1 data: %v\n", dest1.Items())
 	fmt.Printf("Dest2 data: %v\n", dest2.Items())
 
 	// Output:
-	// Written to dest1: 5 items
-	// Written to dest2: 5 items
 	// Dest1 data: [1 2 3 4 5]
 	// Dest2 data: [1 2 3 4 5]
+}
+```
+
+</details>
+
+
+[⬆️ Back to Top](#table-of-contents)
+
+---
+
+#### streams NewMemSink
+
+ExampleNewMemSink demonstrates writing items to memory.
+
+
+<details><summary>Code</summary>
+
+```go
+func ExampleNewMemSink() {
+	// Create a memory writer for strings
+	writer := NewMemSink[string]()
+
+	// Write some items
+	items := []string{"hello", "world", "from", "memory"}
+	for _, item := range items {
+		if err := writer.Write(context.Background(), item); err != nil {
+			fmt.Println("Error:", err)
+			return
+		}
+	}
+
+	// Get all items
+	result := writer.Items()
+
+	fmt.Printf("Items written: %d\n", len(result))
+	fmt.Printf("Items: %v\n", result)
+	// Output:
+	// Items written: 4
+	// Items: [hello world from memory]
 }
 ```
 
@@ -4133,18 +3824,20 @@ ExamplePipe demonstrates piping data from one stream to another.
 func ExamplePipe() {
 	// Create a source stream
 	data := []string{"hello", "world", "from", "streams"}
-	source := MemReader(data, nil)
+	source := NewMemStream(data...)
 
 	// Create a destination
-	dest := MemWriter[string]()
+	dest := NewMemSink[string]()
 
 	// Pipe data from source to destination
-	bytesWritten, _ := Pipe(context.Background(), source, dest)
+	err := Pipe(context.Background(), source, dest)
+	if err != nil {
+		fmt.Printf("Error: %v\n", err)
+		return
+	}
 
-	fmt.Printf("Items written: %d\n", bytesWritten)
 	fmt.Printf("Items: %v\n", dest.Items())
 	// Output:
-	// Items written: 4
 	// Items: [hello world from streams]
 }
 ```
@@ -4170,7 +3863,7 @@ func ExamplePipeCSV() {
 		{ID: 101, Name: "Diana Prince", Department: "Legal", Salary: 90000.00},
 		{ID: 102, Name: "Clark Kent", Department: "Journalism", Salary: 55000.00},
 	}
-	stream := MemReader(employees, nil)
+	stream := NewMemStream(employees...)
 
 	// Use PipeCSV to write directly to stdout with comma separator
 	rowsWritten, err := PipeCSV(context.Background(), stream, os.Stdout, CSVSeparatorComma)
@@ -4216,7 +3909,7 @@ func ExamplePipeJSON() {
 		{ID: 1, Name: "Laptop", Price: 999.99},
 		{ID: 2, Name: "Mouse", Price: 29.99},
 	}
-	stream := MemReader(products, nil)
+	stream := NewMemStream(products...)
 
 	// Use PipeJSON to write directly to stdout
 	bytesWritten, err := PipeJSON(context.Background(), stream, os.Stdout)
@@ -4261,7 +3954,7 @@ func ExamplePipeJSONEachRow() {
 		{Name: "memory_usage", Value: 1024, Unit: "MB"},
 		{Name: "disk_usage", Value: 75.2, Unit: "percent"},
 	}
-	stream := MemReader(metrics, nil)
+	stream := NewMemStream(metrics...)
 
 	// Use PipeJSONEachRow to write to stdout
 	bytesWritten, err := PipeJSONEachRow(context.Background(), stream, os.Stdout)
@@ -4337,7 +4030,7 @@ func ExampleReduce() {
 	lines := Lines(reader)
 
 	// Convert strings to numbers and sum them
-	sum, _ := Reduce(context.Background(), Map(lines, func(s string) int {
+	sum, _ := Reduce(context.Background(), Map(lines, func(_ context.Context, s string) int {
 		n, _ := strconv.Atoi(s)
 		return n
 	}), func(acc, n int) int {
@@ -4442,20 +4135,18 @@ func ExampleWriteAll() {
 	// Create data to write
 	data := []string{"hello", "world", "streams"}
 
-	// Create a memory writer
-	writer := MemWriter[string]()
+	// Create a memory sink
+	writer := NewMemSink[string]()
 
 	// Write all data
-	bytesWritten, err := WriteAll(context.Background(), writer, data)
+	err := WriteAll(context.Background(), writer, data)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return
 	}
 
-	fmt.Printf("Bytes written: %d\n", bytesWritten)
 	fmt.Printf("Items: %v\n", writer.Items())
 	// Output:
-	// Bytes written: 3
 	// Items: [hello world streams]
 }
 ```

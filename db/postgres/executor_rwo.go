@@ -8,6 +8,6 @@ import (
 
 // NewRWOExecutorPgx creates a new db.ExecutorRWO backed by separate
 // read-only and read-write pgxpool.Pool databases.
-func NewRWOExecutorPgx(log db.Logger, ro, rw *pgxpool.Pool) db.ExecutorRWO {
-	return db.NewRWOExecutor(log, newPgxAdapter(ro), newPgxAdapter(rw))
+func NewRWOExecutorPgx(ro, rw *pgxpool.Pool) db.ExecutorRWO {
+	return db.NewRWOExecutor(newPgxAdapter(ro), newPgxAdapter(rw))
 }

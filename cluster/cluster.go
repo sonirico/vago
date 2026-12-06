@@ -28,9 +28,8 @@ type (
 	}
 
 	logger interface {
-		Info(...any)
-		Infof(string, ...any)
-		Errorf(string, ...any)
+		Info() lol.Event
+		Error() lol.Event
 	}
 
 	node interface {
@@ -68,7 +67,7 @@ func (c *Cluster) Register(ctx context.Context, node node) error {
 	ticker := time.NewTicker(sleepage)
 	defer ticker.Stop() // Ensure that the timer's resources are freed
 
-	c.logger.Infof("starting redis cluster, node=%s, interval=%v",
+	c.logger.Info().Msgf("starting redis cluster, node=%s, interval=%v",
 		node.NodeID(), sleepage)
 
 	for {
@@ -77,14 +76,14 @@ func (c *Cluster) Register(ctx context.Context, node node) error {
 			return ctx.Err()
 		case t, ok := <-ticker.C:
 			if !ok {
-				c.logger.Info("ticker was closed")
+				c.logger.Info().Msg("ticker was closed")
 			}
 
 			cx, cancel := context.WithTimeout(ctx, sleepage)
-			c.logger.Infof("register at %s", t)
+			c.logger.Info().Msgf("register at %s", t)
 
 			if err := c.register(cx, node); err != nil {
-				c.logger.Errorf("cannot register: %v", err)
+				c.logger.Error().Msgf("cannot register: %v", err)
 			}
 
 			cancel()
@@ -139,7 +138,7 @@ func (c *Cluster) register(ctx context.Context, node node) error {
 	}
 
 	if err = c.repo.Set(ctx, c.nodeSessionPath(node), bts, c.ttl); err != nil {
-		c.logger.Errorf("cannot register: %q", err)
+		c.logger.Error().Msgf("cannot register: %q", err)
 		return err
 	}
 	return nil

@@ -18,15 +18,7 @@ func newNoopQuerier() *noopQuerier {
 	return &noopQuerier{}
 }
 
-func (n *noopQuerier) Exec(query string, args ...any) (Result, error) {
-	return nil, ErrNoopQuerier
-}
-
 func (n *noopQuerier) ExecContext(ctx context.Context, query string, args ...any) (Result, error) {
-	return nil, ErrNoopQuerier
-}
-
-func (n *noopQuerier) Query(query string, args ...any) (Rows, error) {
 	return nil, ErrNoopQuerier
 }
 
@@ -34,12 +26,12 @@ func (n *noopQuerier) QueryContext(ctx context.Context, query string, args ...an
 	return nil, ErrNoopQuerier
 }
 
-func (n *noopQuerier) QueryRow(query string, args ...any) Row {
+func (n *noopQuerier) QueryRowContext(ctx context.Context, query string, args ...any) Row {
 	return newNoopRow()
 }
 
-func (n *noopQuerier) QueryRowContext(ctx context.Context, query string, args ...any) Row {
-	return newNoopRow()
+func (n *noopQuerier) PrepareContext(ctx context.Context, query string) (Stmt, error) {
+	return nil, ErrNoopQuerier
 }
 
 // noopRow is a Row that reports ErrNoopQuerier from both Err and Scan,

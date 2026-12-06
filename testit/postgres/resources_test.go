@@ -15,11 +15,11 @@ func TestPostgres(t *testing.T) {
 	const psqlMigrationsPath = "file://../../../migrations/postgresql/"
 
 	host := testit.NewDockerResourcesPool(
-		lol.ZeroTestLogger,
+		lol.NewNoopLogger(),
 		os.Getenv("DOCKER_HOSTNAME"),
 		NewPostgresResource(
 			psqlMigrationsPath,
-			lol.ZeroTestLogger,
+			lol.NewNoopLogger(),
 			"BROCK_POSTGRES_URL",
 			func(dockerhost string, resource *dockertest.Resource) error { return nil }, // TODO
 			func(dockerhost string, resource *dockertest.Resource) {},                   // TODO

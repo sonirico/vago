@@ -18,6 +18,7 @@ type mockRows struct {
 	closed    bool
 	scanError error
 	nextError bool
+	closeErr  error
 }
 
 func (m *mockRows) Next() bool {
@@ -57,7 +58,7 @@ func (m *mockRows) Scan(dest ...any) error {
 
 func (m *mockRows) Close() error {
 	m.closed = true
-	return nil
+	return m.closeErr
 }
 
 // Test data structures
@@ -139,10 +140,8 @@ func TestStream_Next(t *testing.T) {
 			scanFn: func(rows DBRows, user *User) error {
 				return rows.Scan(&user.ID, &user.Name)
 			},
-			expectNext: []bool{true, false},
-			expectData: []User{
-				{ID: 0, Name: ""}, // Zero values due to scan error
-			},
+			expectNext:  []bool{false, false},
+			expectData:  nil, // A scan error ends the stream without yielding the row
 			expectError: true,
 		},
 	}
@@ -219,19 +218,49 @@ func TestStream_Err_NoError(t *testing.T) {
 	assert.NoError(t, stream.Err(), "Err() should return nil after successful scan")
 }
 
-func TestStream_Close(t *testing.T) {
-	rows := &mockRows{
-		data: [][]any{
-			{1, "Alice"},
+func TestStream_Termination(t *testing.T) {
+	scanUser := func(rows DBRows, user *User) error {
+		return rows.Scan(&user.ID, &user.Name)
+	}
+	closeErr := errors.New("close failed")
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	tests := []struct {
+		name      string
+		rows      *mockRows
+		ctx       context.Context
+		expectErr error
+	}{
+		{
+			name:      "ctx done closes the rows and surfaces ctx error",
+			rows:      &mockRows{data: [][]any{{1, "Alice"}}},
+			ctx:       cancelled,
+			expectErr: context.Canceled,
+		},
+		{
+			name:      "close error on exhaustion becomes the stream error",
+			rows:      &mockRows{closeErr: closeErr},
+			ctx:       context.Background(),
+			expectErr: closeErr,
 		},
 	}
 
-	stream := DB(rows, func(rows DBRows, user *User) error {
-		return rows.Scan(&user.ID, &user.Name)
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			stream := DB(tt.rows, scanUser)
 
-	err := stream.Close()
-	assert.NoError(t, err, "Close() should not return an error")
+			// Act
+			next := stream.Next(tt.ctx)
+
+			// Assert
+			assert.False(t, next)
+			assert.ErrorIs(t, stream.Err(), tt.expectErr)
+			assert.True(t, tt.rows.closed, "Rows should be closed")
+			assert.False(t, stream.Next(context.Background()), "Stream should stay ended")
+		})
+	}
 }
 
 func TestStream_DifferentTypes(t *testing.T) {
@@ -293,7 +322,6 @@ func TestStream_ReadStreamInterface(t *testing.T) {
 	assert.True(t, readStream.Next(context.Background()))
 	assert.Equal(t, User{ID: 1, Name: "Alice"}, readStream.Data())
 	assert.NoError(t, readStream.Err())
-	assert.NoError(t, readStream.Close())
 }
 
 func TestDB(t *testing.T) {

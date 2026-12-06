@@ -10,33 +10,54 @@ type DBRows interface {
 	Close() error
 }
 
-// DBStream provides a ReadDBStream implementation for database rows.
+// DBStream provides a ReadStream implementation for database rows.
 // It wraps DBRows and provides a generic interface for streaming database results.
 //
-// The DBStream will automatically close the underlying rows when Next() returns false.
+// The DBStream closes the underlying rows when the stream ends: on exhaustion,
+// on a scan error, or when ctx is done. A caller that stops reading early
+// closes the rows itself.
 type DBStream[T any] struct {
 	rows    DBRows
 	scanFn  func(DBRows, *T) error
 	current *T
 	err     error
+	done    bool
 }
 
 var _ ReadStream[any] = new(DBStream[any])
 
 // Next advances the stream to the next row and scans it into the current value.
 // It returns true if there was a next row, false if there are no more rows or an error occurred.
-// The underlying rows are automatically closed when Next returns false.
+// The underlying rows are closed when Next returns false; a Close error becomes
+// the stream's error unless one is already set.
 func (s *DBStream[T]) Next(ctx context.Context) bool {
-	keep := s.rows.Next()
-
-	if keep {
-		s.current = new(T)
-		s.err = s.scanFn(s.rows, s.current)
-	} else {
-		_ = s.rows.Close()
+	if s.done {
+		return false
 	}
 
-	return keep
+	if err := ctx.Err(); err != nil {
+		s.finish(err)
+		return false
+	}
+
+	if !s.rows.Next() {
+		s.finish(nil)
+		return false
+	}
+
+	current := new(T)
+	if err := s.scanFn(s.rows, current); err != nil {
+		s.finish(err)
+		return false
+	}
+	s.current = current
+
+	return true
+}
+
+func (s *DBStream[T]) finish(err error) {
+	s.done = true
+	s.err = closeWith(err, s.rows)
 }
 
 // Data returns the current row data.
@@ -49,16 +70,10 @@ func (s *DBStream[T]) Data() T {
 	return *s.current
 }
 
-// Err returns any error that occurred during scanning.
+// Err returns the terminal error: a scan error, the context's error, or the
+// error of closing the rows.
 func (s *DBStream[T]) Err() error {
 	return s.err
-}
-
-// Close closes the underlying rows.
-// This is called automatically when Next() returns false,
-// but can be called manually for early termination.
-func (s *DBStream[T]) Close() error {
-	return nil
 }
 
 // DB creates a new DBStream that wraps the given DBRows.

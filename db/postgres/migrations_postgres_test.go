@@ -34,7 +34,7 @@ func TestLaunchPostgresql_UnknownAction(t *testing.T) {
 			cfg := db.MigrationsConfig{Url: "postgres://unreachable.invalid:1/db"}
 
 			// Act
-			err := LaunchPostgresql(cfg, tt.action, lol.ZeroTestLogger)
+			err := LaunchPostgresql(cfg, tt.action, lol.NewNoopLogger())
 
 			// Assert
 			require.Error(t, err)

@@ -24,7 +24,7 @@ func TestMigrate(t *testing.T) {
 		cfg := db.MigrationsConfig{Url: filepath.Join(t.TempDir(), "missing", "app.db")}
 
 		// Act
-		err := Migrate(cfg, "aplly", lol.ZeroTestLogger)
+		err := Migrate(cfg, "aplly", lol.NewNoopLogger())
 
 		// Assert
 		require.Error(t, err)
@@ -38,13 +38,13 @@ func TestMigrate(t *testing.T) {
 		cfg := newTestMigrations(t)
 
 		// Act
-		upErr := Migrate(cfg, string(db.ActionUp), lol.ZeroTestLogger)
-		downErr := Migrate(cfg, string(db.ActionDown), lol.ZeroTestLogger)
+		upErr := Migrate(cfg, string(db.ActionUp), lol.NewNoopLogger())
+		downErr := Migrate(cfg, string(db.ActionDown), lol.NewNoopLogger())
 
 		// Assert
 		require.NoError(t, upErr)
 		require.NoError(t, downErr)
-		sdb, err := Open(lol.ZeroTestLogger, cfg.Url)
+		sdb, err := Open(lol.NewNoopLogger(), cfg.Url)
 		require.NoError(t, err)
 		t.Cleanup(func() { assert.NoError(t, sdb.Close()) })
 		assert.Equal(t, []string{"users"}, tableNames(t, sdb))
@@ -55,10 +55,10 @@ func TestMigrate(t *testing.T) {
 
 		// Arrange
 		cfg := newTestMigrations(t)
-		require.NoError(t, Migrate(cfg, string(db.ActionUp), lol.ZeroTestLogger))
+		require.NoError(t, Migrate(cfg, string(db.ActionUp), lol.NewNoopLogger()))
 
 		// Act
-		err := Migrate(cfg, string(db.ActionUp), lol.ZeroTestLogger)
+		err := Migrate(cfg, string(db.ActionUp), lol.NewNoopLogger())
 
 		// Assert
 		assert.NoError(t, err)

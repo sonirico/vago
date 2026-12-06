@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -42,57 +41,50 @@ func TestPipeCSVTransform_WriteTo(t *testing.T) {
 		{
 			name:      "valid stream with multiple records comma separated",
 			separator: CSVSeparatorComma,
-			stream: MemReader([]mockCsvMarshaler{
+			stream: NewMemStream([]mockCsvMarshaler{
 				{ID: 1, Name: "Alice", Email: "alice@example.com"},
 				{ID: 2, Name: "Bob", Email: "bob@example.com"},
-			}, nil),
+			}...),
 			expectedCSV:   "ID,Name,Email\n1,Alice,alice@example.com\n2,Bob,bob@example.com\n",
 			expectedError: nil,
 		},
 		{
 			name:      "valid stream with multiple records tab separated",
 			separator: CSVSeparatorTab,
-			stream: MemReader([]mockCsvMarshaler{
+			stream: NewMemStream([]mockCsvMarshaler{
 				{ID: 1, Name: "Alice", Email: "alice@example.com"},
 				{ID: 2, Name: "Bob", Email: "bob@example.com"},
-			}, nil),
+			}...),
 			expectedCSV:   "ID\tName\tEmail\n1\tAlice\talice@example.com\n2\tBob\tbob@example.com\n",
 			expectedError: nil,
 		},
 		{
 			name:          "empty stream",
 			separator:     CSVSeparatorComma,
-			stream:        MemReader([]mockCsvMarshaler{}, nil),
+			stream:        NewMemStream([]mockCsvMarshaler{}...),
 			expectedCSV:   "",
 			expectedError: nil,
 		},
 		{
 			name:      "stream with single record",
 			separator: CSVSeparatorComma,
-			stream: MemReader([]mockCsvMarshaler{
+			stream: NewMemStream([]mockCsvMarshaler{
 				{ID: 1, Name: "Alice", Email: "alice@example.com"},
-			}, nil),
+			}...),
 			expectedCSV:   "ID,Name,Email\n1,Alice,alice@example.com\n",
 			expectedError: nil,
 		},
 		{
 			name:          "stream with error",
 			separator:     CSVSeparatorComma,
-			stream:        MemReader([]mockCsvMarshaler{}, errors.New("stream error")),
+			stream:        NewMemStream([]mockCsvMarshaler{}...).FailWith(errors.New("stream error")),
 			expectedCSV:   "",
 			expectedError: errors.New("stream error"),
 		},
 		{
-			name:          "stream with error io.EOF",
-			separator:     CSVSeparatorComma,
-			stream:        MemReader([]mockCsvMarshaler{}, io.EOF),
-			expectedCSV:   "",
-			expectedError: nil,
-		},
-		{
 			name:      "marshaler with error",
 			separator: CSVSeparatorComma,
-			stream: MemReader([]mockCsvMarshaler{
+			stream: NewMemStream([]mockCsvMarshaler{
 				{ID: 1, Name: "Alice", Email: "alice@example.com"},
 				{
 					ID:    2,
@@ -100,7 +92,7 @@ func TestPipeCSVTransform_WriteTo(t *testing.T) {
 					Email: "error@example.com",
 					Err:   errors.New("marshal error"),
 				},
-			}, nil),
+			}...),
 			expectedCSV:   "",
 			expectedError: errors.New("csv marshaling error: marshal error"),
 		},
@@ -126,10 +118,10 @@ func TestPipeCSVTransform_WriteTo(t *testing.T) {
 }
 
 func TestPipeCSVTransform_WriteToFile(t *testing.T) {
-	stream := MemReader([]mockCsvMarshaler{
+	stream := NewMemStream([]mockCsvMarshaler{
 		{ID: 1, Name: "Alice", Email: "alice@example.com"},
 		{ID: 2, Name: "Bob", Email: "bob@example.com"},
-	}, nil)
+	}...)
 
 	_, err := CSVTransform(stream, CSVSeparatorTab).WriteTo(context.Background(), os.Stdout)
 	assert.NoError(t, err)
@@ -163,7 +155,7 @@ func ExampleCSVTransform() {
 		{ID: 2, Name: "Bob Smith", Department: "Marketing", Salary: 65000.00},
 		{ID: 3, Name: "Charlie Brown", Department: "Engineering", Salary: 80000.00},
 	}
-	stream := MemReader(employees, nil)
+	stream := NewMemStream(employees...)
 
 	// Transform to CSV with comma separator
 	transform := CSVTransform(stream, CSVSeparatorComma)
@@ -198,7 +190,7 @@ func ExampleCSVTransform_tabSeparated() {
 		{SKU: "MOUSE-002", Name: "Wireless Mouse", Price: 49.99},
 		{SKU: "KEYBOARD-003", Name: "Mechanical Keyboard", Price: 129.99},
 	}
-	stream := MemReader(products, nil)
+	stream := NewMemStream(products...)
 
 	// Transform to CSV with tab separator
 	transform := CSVTransform(stream, CSVSeparatorTab)
@@ -218,7 +210,7 @@ func ExamplePipeCSV() {
 		{ID: 101, Name: "Diana Prince", Department: "Legal", Salary: 90000.00},
 		{ID: 102, Name: "Clark Kent", Department: "Journalism", Salary: 55000.00},
 	}
-	stream := MemReader(employees, nil)
+	stream := NewMemStream(employees...)
 
 	// Use PipeCSV to write directly to stdout with comma separator
 	rowsWritten, err := PipeCSV(context.Background(), stream, os.Stdout, CSVSeparatorComma)

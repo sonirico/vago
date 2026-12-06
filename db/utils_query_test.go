@@ -26,7 +26,7 @@ func newTestQueryFixture(t *testing.T) queryTestFixture {
 	})
 
 	return queryTestFixture{
-		executor: newDatabaseSqlExecutor(log, conn),
+		executor: newDatabaseSqlExecutor(conn),
 		mock:     mock,
 	}
 }
@@ -40,6 +40,17 @@ func TestQuery(t *testing.T) {
 		fn       func(ctx Context) (int, error)
 		wantData int
 		wantErr  error
+	}
+
+	type executorView struct {
+		name string
+		of   func(fx queryTestFixture) ExecutorRO
+	}
+
+	views := []executorView{
+		{name: "Executor", of: func(fx queryTestFixture) ExecutorRO { return fx.executor }},
+		{name: "ExecutorRO", of: func(fx queryTestFixture) ExecutorRO { return ExecutorRO(fx.executor) }},
+		{name: "ExecutorRW", of: func(fx queryTestFixture) ExecutorRO { return ExecutorRW(fx.executor) }},
 	}
 
 	tests := []testCase{
@@ -68,23 +79,25 @@ func TestQuery(t *testing.T) {
 		},
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
+	for _, view := range views {
+		for _, tc := range tests {
+			t.Run(view.name+" "+tc.name, func(t *testing.T) {
+				t.Parallel()
 
-			fx := newTestQueryFixture(t)
-			tc.setup(fx.mock)
+				fx := newTestQueryFixture(t)
+				tc.setup(fx.mock)
 
-			data, err := Query(context.Background(), fx.executor, tc.fn)
+				data, err := Query(context.Background(), view.of(fx), tc.fn)
 
-			assert.Equal(t, tc.wantData, data)
-			if tc.wantErr == nil {
-				assert.NoError(t, err)
-			} else {
-				assert.ErrorIs(t, err, tc.wantErr)
-			}
-			assert.NoError(t, fx.mock.ExpectationsWereMet())
-		})
+				assert.Equal(t, tc.wantData, data)
+				if tc.wantErr == nil {
+					assert.NoError(t, err)
+				} else {
+					assert.ErrorIs(t, err, tc.wantErr)
+				}
+				assert.NoError(t, fx.mock.ExpectationsWereMet())
+			})
+		}
 	}
 }
 
@@ -144,122 +157,8 @@ func TestQueryAfterCommitHook(t *testing.T) {
 	}
 }
 
-func TestQueryRO(t *testing.T) {
-	errFn := errors.New("fn failed")
-
-	type testCase struct {
-		name     string
-		setup    func(mock sqlmock.Sqlmock)
-		fn       func(ctx Context) (int, error)
-		wantData int
-		wantErr  error
-	}
-
-	tests := []testCase{
-		{
-			name: "returns fn's data when fn succeeds",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery("SELECT 1;").
-					WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
-			},
-			fn: func(ctx Context) (int, error) {
-				var n int
-				err := ctx.Querier().QueryRowContext(ctx, "SELECT 1;").Scan(&n)
-				return n, err
-			},
-			wantData: 1,
-			wantErr:  nil,
-		},
-		{
-			name:  "propagates fn's error instead of discarding it",
-			setup: func(mock sqlmock.Sqlmock) {},
-			fn: func(ctx Context) (int, error) {
-				return 0, errFn
-			},
-			wantData: 0,
-			wantErr:  errFn,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			fx := newTestQueryFixture(t)
-			tc.setup(fx.mock)
-
-			data, err := QueryRO(context.Background(), fx.executor, tc.fn)
-
-			assert.Equal(t, tc.wantData, data)
-			if tc.wantErr == nil {
-				assert.NoError(t, err)
-			} else {
-				assert.ErrorIs(t, err, tc.wantErr)
-			}
-			assert.NoError(t, fx.mock.ExpectationsWereMet())
-		})
-	}
-}
-
-func TestQueryRW(t *testing.T) {
-	errFn := errors.New("fn failed")
-
-	type testCase struct {
-		name     string
-		setup    func(mock sqlmock.Sqlmock)
-		fn       func(ctx Context) (int, error)
-		wantData int
-		wantErr  error
-	}
-
-	tests := []testCase{
-		{
-			name: "returns fn's data when fn succeeds",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery("SELECT 1;").
-					WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
-			},
-			fn: func(ctx Context) (int, error) {
-				var n int
-				err := ctx.Querier().QueryRowContext(ctx, "SELECT 1;").Scan(&n)
-				return n, err
-			},
-			wantData: 1,
-			wantErr:  nil,
-		},
-		{
-			name:  "propagates fn's error instead of discarding it",
-			setup: func(mock sqlmock.Sqlmock) {},
-			fn: func(ctx Context) (int, error) {
-				return 0, errFn
-			},
-			wantData: 0,
-			wantErr:  errFn,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			fx := newTestQueryFixture(t)
-			tc.setup(fx.mock)
-
-			data, err := QueryRW(context.Background(), fx.executor, tc.fn)
-
-			assert.Equal(t, tc.wantData, data)
-			if tc.wantErr == nil {
-				assert.NoError(t, err)
-			} else {
-				assert.ErrorIs(t, err, tc.wantErr)
-			}
-			assert.NoError(t, fx.mock.ExpectationsWereMet())
-		})
-	}
-}
-
 // TestQueryTx is the regression test for the defect where QueryTx always returned nil from the
-// DoWithTx callback, so a failing fn still committed instead of rolling back, and Begin/Commit
+// DoTx callback, so a failing fn still committed instead of rolling back, and Begin/Commit
 // errors from the executor were silently discarded. sqlmock's ordered expectations are the
 // artifact: if the code under test calls Commit when only Rollback is expected (or vice versa),
 // ExpectationsWereMet reports the mismatch - a test that only inspected the returned error would

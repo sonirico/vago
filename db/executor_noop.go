@@ -5,15 +5,12 @@ import (
 )
 
 type (
-	NoopExecutor struct {
-		logger Logger
-	}
+	NoopExecutor struct{}
 )
 
-func (ds NoopExecutor) Do(ctx context.Context, fn func(ctx Context) error) error {
-	return ds.do(func(querier Querier) error {
-		return fn(NewRepoContext(ctx, querier))
-	})
+// Do returns ErrNoopExecutor without running fn.
+func (ds NoopExecutor) Do(_ context.Context, _ func(ctx Context) error) error {
+	return ErrNoopExecutor
 }
 
 func (ds NoopExecutor) RO() ExecutorRO {
@@ -32,37 +29,11 @@ func (ds NoopExecutor) DoWrite(ctx context.Context, fn func(ctx Context) error) 
 	return ds.Do(ctx, fn)
 }
 
-func (ds NoopExecutor) DoTx(ctx context.Context, fn func(ctx Context) error) error {
-	return ds.DoWithTx(ctx, fn)
-}
-
-func (ds NoopExecutor) DoWithTx(
-	ctx context.Context,
-	fn func(ctx Context) error,
-) error {
-	var dbCtx *RepoContext
-
-	if err := ds.doWithTx(func(querier Querier) error {
-		dbCtx = NewRepoContext(ctx, querier)
-		return fn(dbCtx)
-	}); err != nil {
-		return err
-	}
-
-	return ds.Do(ctx, func(repoCtx Context) error {
-		dbCtx.ExecAfterCommit(repoCtx)
-		return nil
-	})
+// DoTx returns ErrNoopExecutor without running fn.
+func (ds NoopExecutor) DoTx(_ context.Context, _ func(ctx Context) error) error {
+	return ErrNoopExecutor
 }
 
 func NewNoopExecutor() NoopExecutor {
 	return NoopExecutor{}
-}
-
-func (ds NoopExecutor) do(fn func(querier Querier) error) error {
-	return fn(nil)
-}
-
-func (ds NoopExecutor) doWithTx(fn func(querier Querier) error) error {
-	return ds.do(fn)
 }

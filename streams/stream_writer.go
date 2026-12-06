@@ -5,61 +5,48 @@ import (
 	"io"
 )
 
-// WriterStream is a WriteStream implementation that writes to an io.Writer
+// flusher is implemented by writers that buffer output, such as bufio.Writer.
+type flusher interface {
+	Flush() error
+}
+
+// WriterStream is a Sink implementation that writes to an io.Writer
 // This is useful for writing streams of bytes or strings to files, network connections, etc.
+// The caller owns the writer and closes it.
 type WriterStream struct {
 	writer io.Writer
 	err    error
 }
 
-// Write writes data to the underlying io.Writer and returns bytes written
-func (w *WriterStream) Write(ctx context.Context, data []byte) (int64, error) {
+// Write writes data to the underlying io.Writer. A failed Write keeps failing.
+func (w *WriterStream) Write(ctx context.Context, data []byte) error {
 	if w.err != nil {
-		return 0, w.err
+		return w.err
 	}
 
-	n, err := w.writer.Write(data)
-	if err != nil {
+	if _, err := w.writer.Write(data); err != nil {
 		w.err = err
 	}
-	return int64(n), err
+	return w.err
 }
 
-// Flush attempts to flush the writer if it implements io.Flusher
+// Flush flushes the writer if it implements Flush() error
 func (w *WriterStream) Flush(ctx context.Context) error {
 	if w.err != nil {
 		return w.err
 	}
 
-	if flusher, ok := w.writer.(interface{ Flush() error }); ok {
-		err := flusher.Flush()
-		if err != nil {
-			w.err = err
-		}
-		return err
-	}
-	return nil
-}
-
-// Err returns the current error state
-func (w *WriterStream) Err() error {
-	return w.err
-}
-
-// Close closes the writer if it implements io.Closer
-func (w *WriterStream) Close() error {
-	if w.err != nil {
-		return w.err
-	}
-	if closer, ok := w.writer.(io.Closer); ok {
-		w.err = closer.Close()
+	if f, ok := w.writer.(flusher); ok {
+		w.err = f.Flush()
 	}
 	return w.err
 }
 
-// Writer creates a new WriteStream that writes to an io.Writer
+// Writer creates a new Sink that writes to an io.Writer
 func Writer(writer io.Writer) *WriterStream {
 	return &WriterStream{
 		writer: writer,
 	}
 }
+
+var _ Sink[[]byte] = new(WriterStream)

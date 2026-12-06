@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"testing"
 
@@ -45,42 +44,36 @@ func TestPipeJSONTransform_WriteTo(t *testing.T) {
 	}{
 		{
 			name: "valid stream with multiple records",
-			stream: MemReader([]mockJsonMarshaler{
+			stream: NewMemStream([]mockJsonMarshaler{
 				{ID: 1, Name: "Alice", Email: "alice@example.com"},
 				{ID: 2, Name: "Bob", Email: "bob@example.com"},
-			}, nil),
+			}...),
 			expectedJSON:  `[{"id":1,"name":"Alice","email":"alice@example.com"},{"id":2,"name":"Bob","email":"bob@example.com"}]`,
 			expectedError: nil,
 		},
 		{
 			name:          "empty stream",
-			stream:        MemReader([]mockJsonMarshaler{}, nil),
+			stream:        NewMemStream([]mockJsonMarshaler{}...),
 			expectedJSON:  `[]`,
 			expectedError: nil,
 		},
 		{
 			name: "stream with single record",
-			stream: MemReader([]mockJsonMarshaler{
+			stream: NewMemStream([]mockJsonMarshaler{
 				{ID: 1, Name: "Alice", Email: "alice@example.com"},
-			}, nil),
+			}...),
 			expectedJSON:  `[{"id":1,"name":"Alice","email":"alice@example.com"}]`,
 			expectedError: nil,
 		},
 		{
 			name:          "stream with error",
-			stream:        MemReader([]mockJsonMarshaler{}, errors.New("stream error")),
+			stream:        NewMemStream([]mockJsonMarshaler{}...).FailWith(errors.New("stream error")),
 			expectedJSON:  ``,
 			expectedError: errors.New("stream error"),
 		},
 		{
-			name:          "stream with error io.EOF",
-			stream:        MemReader([]mockJsonMarshaler{}, io.EOF),
-			expectedJSON:  `[]`,
-			expectedError: nil,
-		},
-		{
 			name: "marshaler with error",
-			stream: MemReader([]mockJsonMarshaler{
+			stream: NewMemStream([]mockJsonMarshaler{
 				{ID: 1, Name: "Alice", Email: "alice@example.com"},
 				{
 					ID:    2,
@@ -88,7 +81,7 @@ func TestPipeJSONTransform_WriteTo(t *testing.T) {
 					Email: "error@example.com",
 					Err:   errors.New("marshal error"),
 				},
-			}, nil),
+			}...),
 			expectedJSON:  ``,
 			expectedError: errors.New("marshal error"),
 		},
@@ -114,10 +107,10 @@ func TestPipeJSONTransform_WriteTo(t *testing.T) {
 }
 
 func TestPipeJSONTransform_WriteToFile(t *testing.T) {
-	stream := MemReader([]mockJsonMarshaler{
+	stream := NewMemStream([]mockJsonMarshaler{
 		{ID: 1, Name: "Alice", Email: "alice@example.com"},
 		{ID: 2, Name: "Bob", Email: "bob@example.com"},
-	}, nil)
+	}...)
 
 	_, err := JSONTransform(stream).WriteTo(context.Background(), os.Stdout)
 	assert.NoError(t, err)
@@ -137,7 +130,7 @@ func ExampleJSONTransform() {
 		{ID: 2, Name: "Bob"},
 		{ID: 3, Name: "Charlie"},
 	}
-	stream := MemReader(people, nil)
+	stream := NewMemStream(people...)
 
 	// Transform to JSON and write to stdout
 	transform := JSONTransform(stream)
@@ -161,7 +154,7 @@ func ExamplePipeJSON() {
 		{ID: 1, Name: "Laptop", Price: 999.99},
 		{ID: 2, Name: "Mouse", Price: 29.99},
 	}
-	stream := MemReader(products, nil)
+	stream := NewMemStream(products...)
 
 	// Use PipeJSON to write directly to stdout
 	bytesWritten, err := PipeJSON(context.Background(), stream, os.Stdout)

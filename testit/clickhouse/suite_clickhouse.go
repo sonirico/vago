@@ -81,7 +81,7 @@ func (s *ClickhouseHTTPTestSuite) Setup(
 
 	logger := s.Log
 	if logger == nil {
-		logger = lol.ZeroTestLogger
+		logger = lol.NewNoopLogger()
 	}
 
 	// Build resource options
@@ -109,24 +109,24 @@ func (s *ClickhouseHTTPTestSuite) Setup(
 		NewClickhouseResourceWithOpts(resourceOpts...),
 	)
 	if err := s.pool.Up(); err != nil {
-		logger.Panicln(err)
+		panic(err)
 	}
 
 	ch, err := chdb.OpenCH(os.Getenv(s.dsnEnvVar), logger)
 	if err != nil {
-		logger.Panicln("cannot connect to clickhouse db", err)
+		panic(fmt.Errorf("cannot connect to clickhouse db"+": %w", err))
 	}
 
 	for _, fixture := range s.fixtures {
 		fix := NewCHFixture(ch, fixture)
 		if err = fix.Load(); err != nil {
-			logger.Panicln(err)
+			panic(err)
 		}
 	}
 
 	s.Log = logger
 	s.DB = ch
-	s.DBExec = db.NewExecutor(s.Log, s.DB)
+	s.DBExec = db.NewExecutor(s.DB)
 }
 
 // TearDown cleans up the test suite.

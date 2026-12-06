@@ -1,81 +1,59 @@
 package streams
 
-import (
-	"context"
-	"io"
-	"iter"
-)
+import "context"
 
-type (
-	BatchStream[T any] struct {
-		inner     ReadStream[T]
-		batchSize int
-		buffer    []T
-		err       error
-		done      bool
-	}
-)
-
-// Batch creates a new batch-oriented stream that reads items from
-// `inner` in chunks of `batchSize` and returns them as []T.
-func Batch[T any](inner ReadStream[T], batchSize int) ReadStream[[]T] {
-	return &BatchStream[T]{
-		inner:     inner,
-		batchSize: batchSize,
-	}
+// Batch returns a ReadStream that regroups the slices src yields into slices
+// of at least n items.
+//
+// It accumulates the items of the slices src yields and yields the accumulated
+// items once it holds n or more. It never splits an input slice, so a yielded
+// slice can hold more than n items. An empty slice from src while items are
+// accumulated flushes them: an idle source yields what has been gathered. An
+// empty slice from src while nothing is accumulated yields nothing, and Batch
+// keeps reading.
+//
+// When src ends with items accumulated, Batch yields them as a last slice and
+// then ends with src's terminal error.
+//
+// An n below 1 yields every non-empty slice from src as is.
+func Batch[T any](src ReadStream[[]T], n int) ReadStream[[]T] {
+	return &batchStream[T]{src: src, n: n}
 }
 
-func (s *BatchStream[T]) Next(ctx context.Context) bool {
-	if s.done {
-		return false
-	}
+type batchStream[T any] struct {
+	src     ReadStream[[]T]
+	n       int
+	pending []T
+	data    []T
+	done    bool
+}
 
-	// Create a new buffer for each batch instead of reusing
-	s.buffer = make([]T, 0, s.batchSize)
-
-	for len(s.buffer) < s.batchSize {
-		if !s.inner.Next(ctx) {
-			// If the inner stream ended due to an error, capture it.
-			if err := s.inner.Err(); err != nil {
-				s.err = err
-			}
+func (s *batchStream[T]) Next(ctx context.Context) bool {
+	for !s.done {
+		if !s.src.Next(ctx) {
+			s.done = true
 			break
 		}
-		s.buffer = append(s.buffer, s.inner.Data())
+		items := s.src.Data()
+		if len(items) == 0 && len(s.pending) == 0 {
+			continue
+		}
+		s.pending = append(s.pending, items...)
+		if len(items) == 0 || len(s.pending) >= s.n {
+			return s.yieldPending()
+		}
 	}
-
-	// If we didn't get any items, we're done.
-	if len(s.buffer) == 0 {
-		s.done = true
+	if len(s.pending) == 0 {
 		return false
 	}
+	return s.yieldPending()
+}
 
+func (s *batchStream[T]) yieldPending() bool {
+	s.data, s.pending = s.pending, nil
 	return true
 }
 
-func (s *BatchStream[T]) Data() []T {
-	return s.buffer
-}
+func (s *batchStream[T]) Data() []T { return s.data }
 
-func (s *BatchStream[T]) Err() error {
-	return s.err
-}
-
-func (s *BatchStream[T]) Close() error {
-	return s.inner.Close()
-}
-
-func (s *BatchStream[T]) Iter(ctx context.Context) iter.Seq[[]T] {
-	return Iter(ctx, s)
-}
-
-func BatchFactory[T any](
-	innerFactory ReadStreamFactory[T],
-	batchSize int,
-) ReadStreamFactory[[]T] {
-	return func(rc io.ReadCloser) ReadStream[[]T] {
-		return Batch(innerFactory(rc), batchSize)
-	}
-}
-
-var _ ReadStream[[]any] = new(BatchStream[any])
+func (s *batchStream[T]) Err() error { return s.src.Err() }

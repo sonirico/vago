@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/sonirico/vago/lol"
 	"net"
 	"sort"
 
@@ -23,7 +24,7 @@ const (
 type Config struct {
 	Repository          string
 	Tag                 string
-	Logger              testit.Logger
+	Logger              lol.Logger
 	SetEnvFunc          testit.SetEnvFunc
 	ClusterConfig       map[string]string
 	BootstrapProperties map[string]string
@@ -42,7 +43,7 @@ func WithImage(repository, tag string) Opt {
 }
 
 // WithLogger sets the logger.
-func WithLogger(log testit.Logger) Opt {
+func WithLogger(log lol.Logger) Opt {
 	return opts.Fn[Config](func(c *Config) {
 		c.Logger = log
 	})
@@ -91,7 +92,7 @@ func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 	cfg := Config{
 		Repository: defaultRepository,
 		Tag:        defaultTag,
-		Logger:     testit.NewNoopLogger(),
+		Logger:     lol.NewNoopLogger(),
 		SetEnvFunc: func(dockerhost string, resource *dockertest.Resource) {},
 	}
 	opts.ApplyAll(&cfg, options...)
@@ -157,7 +158,7 @@ func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 		RetryFunc: func(dockerhost string, resource *dockertest.Resource) testit.RetryOp {
 			url := BrokerAddr(dockerhost, resource)
 			return func() error {
-				log.Infof("redpanda: trying to connect to %s", url)
+				log.Info().Msgf("redpanda: trying to connect to %s", url)
 
 				cl, err := kgo.NewClient(kgo.SeedBrokers(url))
 				if err != nil {
@@ -172,7 +173,7 @@ func NewResource(dockerhost string, options ...Opt) (*testit.Resource, error) {
 			if len(cfg.ClusterConfig) == 0 {
 				return nil
 			}
-			log.Infof("redpanda: applying %d cluster config keys", len(cfg.ClusterConfig))
+			log.Info().Msgf("redpanda: applying %d cluster config keys", len(cfg.ClusterConfig))
 			return SetClusterConfig(resource, cfg.ClusterConfig)
 		},
 		SetEnvFunc: cfg.SetEnvFunc,

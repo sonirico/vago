@@ -5,12 +5,9 @@ import (
 )
 
 type (
-	executorFactory func(log Logger, handler Handler) Executor
-
 	dbExecutorRWO struct {
-		ro     Handler
-		rw     Handler
-		logger Logger
+		ro Handler
+		rw Handler
 	}
 
 	ExecutorRWO interface {
@@ -24,29 +21,28 @@ type (
 )
 
 func (ds *dbExecutorRWO) RO() ExecutorRO {
-	return newExecutor(ds.logger, ds.ro)
+	return newExecutor(ds.ro)
 }
 
 func (ds *dbExecutorRWO) RW() ExecutorRW {
-	return newExecutor(ds.logger, ds.rw)
+	return newExecutor(ds.rw)
 }
 
 func (ds *dbExecutorRWO) DoRead(ctx context.Context, fn func(ctx Context) error) error {
-	return newExecutor(ds.logger, ds.ro).Do(ctx, fn)
+	return newExecutor(ds.ro).Do(ctx, fn)
 }
 
 func (ds *dbExecutorRWO) DoWrite(ctx context.Context, fn func(ctx Context) error) error {
-	return newExecutor(ds.logger, ds.rw).Do(ctx, fn)
+	return newExecutor(ds.rw).Do(ctx, fn)
 }
 
 func (ds *dbExecutorRWO) DoTx(ctx context.Context, fn func(ctx Context) error) error {
-	return newExecutor(ds.logger, ds.rw).DoWithTx(ctx, fn)
+	return newExecutor(ds.rw).DoTx(ctx, fn)
 }
 
-func NewRWOExecutor(log Logger, ro, rw Handler) ExecutorRWO {
+func NewRWOExecutor(ro, rw Handler) ExecutorRWO {
 	return &dbExecutorRWO{
-		ro:     ro,
-		rw:     rw,
-		logger: log,
+		ro: ro,
+		rw: rw,
 	}
 }

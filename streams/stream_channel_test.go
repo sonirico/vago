@@ -4,90 +4,69 @@ import (
 	"context"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestStreamChannel(t *testing.T) {
-	type testCase struct {
-		name     string
-		input    []int
-		expected []int
-	}
-
-	tests := []testCase{
-		{
-			name:     "empty channel",
-			input:    []int{},
-			expected: []int{},
-		},
-		{
-			name:     "single element",
-			input:    []int{42},
-			expected: []int{42},
-		},
-		{
-			name:     "multiple elements",
-			input:    []int{1, 2, 3, 4, 5},
-			expected: []int{1, 2, 3, 4, 5},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			ch := make(chan int, len(tc.input))
-			for _, v := range tc.input {
-				ch <- v
-			}
-			close(ch)
-
-			stream := Channel[int](ch)
-
-			var actual []int
-			for stream.Next(context.Background()) {
-				actual = append(actual, stream.Data())
-				require.NoError(t, stream.Err())
-			}
-
-			if len(tc.expected) == 0 {
-				assert.Empty(t, actual)
-			} else {
-				assert.Equal(t, tc.expected, actual)
-			}
-			assert.NoError(t, stream.Err())
-		})
-	}
-}
-
-func TestStreamChannel_NextUnblocksOnContextCancellation(t *testing.T) {
+func TestChannel(t *testing.T) {
 	t.Parallel()
 
-	ch := make(chan int)
-	stream := Channel[int](ch)
+	t.Run("yields the sent items in order and exhausts cleanly once closed", func(t *testing.T) {
+		t.Parallel()
 
-	ctx, cancel := context.WithCancel(context.Background())
+		// Arrange
+		ch := make(chan string, 3)
+		ch <- "a"
+		ch <- "b"
+		close(ch)
+		s := Channel(ch)
 
-	done := make(chan bool, 1)
-	go func() {
-		done <- stream.Next(ctx)
-	}()
+		// Act
+		got := Collect(context.Background(), s)
 
-	cancel()
+		// Assert
+		assert.Equal(t, []string{"a", "b"}, got)
+		require.NoError(t, s.Err())
+	})
 
-	select {
-	case ok := <-done:
-		assert.False(t, ok, "Next should return false once ctx is cancelled")
-	case <-time.After(2 * time.Second):
-		t.Fatal("Next did not unblock after context cancellation")
-	}
+	t.Run("fails with the context error when cancelled while waiting", func(t *testing.T) {
+		t.Parallel()
 
-	assert.ErrorIs(t, stream.Err(), context.Canceled)
+		// Arrange
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		s := Channel(make(chan string))
+
+		// Act
+		got := Collect(ctx, s)
+
+		// Assert
+		assert.Empty(t, got)
+		require.ErrorIs(t, s.Err(), context.Canceled)
+	})
+
+	t.Run("stays exhausted after a cancellation even once items arrive", func(t *testing.T) {
+		t.Parallel()
+
+		// Arrange
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		ch := make(chan string, 1)
+		s := Channel(ch)
+		require.False(t, s.Next(ctx))
+		ch <- "a"
+
+		// Act
+		next := s.Next(context.Background())
+
+		// Assert
+		assert.False(t, next)
+		require.ErrorIs(t, s.Err(), context.Canceled)
+	})
 }
 
+// ExampleChannel demonstrates reading values from a channel.
 func ExampleChannel() {
 	// Create a channel and send data to it
 	ch := make(chan int, 3)

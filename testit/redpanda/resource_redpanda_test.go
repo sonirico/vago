@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/sonirico/vago/lol"
 	"net/http"
 	"os"
 	"strings"
@@ -35,7 +36,7 @@ func TestRedpandaRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 
 	pool := testit.NewDockerResourcesPool(
-		testit.NewNoopLogger(),
+		lol.NewNoopLogger(),
 		os.Getenv("DOCKER_HOSTNAME"),
 		res,
 	)
@@ -92,7 +93,7 @@ func TestRedpandaBootstrapProperties(t *testing.T) {
 	require.NoError(t, err)
 
 	pool := testit.NewDockerResourcesPool(
-		testit.NewNoopLogger(),
+		lol.NewNoopLogger(),
 		os.Getenv("DOCKER_HOSTNAME"),
 		res,
 	)

@@ -23,7 +23,7 @@ func TestOpen(t *testing.T) {
 		uri := "file:" + filepath.Join(t.TempDir(), "app.db") + "?_pragma=foreign_keys(1)"
 
 		// Act
-		sdb, err := Open(lol.ZeroTestLogger, uri)
+		sdb, err := Open(lol.NewNoopLogger(), uri)
 
 		// Assert
 		require.NoError(t, err)
@@ -40,7 +40,7 @@ func TestOpen(t *testing.T) {
 		uri := filepath.Join(t.TempDir(), "missing", "app.db")
 
 		// Act
-		sdb, err := Open(lol.ZeroTestLogger, uri)
+		sdb, err := Open(lol.NewNoopLogger(), uri)
 
 		// Assert
 		require.Error(t, err)
@@ -52,13 +52,13 @@ func TestOpen(t *testing.T) {
 
 		// Arrange
 		sdb := newTestDB(t)
-		executor := db.NewDatabaseSqlExecutor(lol.ZeroTestLogger, sdb)
+		executor := db.NewDatabaseSqlExecutor(sdb)
 		ctx := context.Background()
 		_, err := sdb.Exec(`CREATE TABLE users (name TEXT NOT NULL)`)
 		require.NoError(t, err)
 
 		// Act
-		err = executor.DoWithTx(ctx, func(ctx db.Context) error {
+		err = executor.DoTx(ctx, func(ctx db.Context) error {
 			_, err := ctx.Querier().ExecContext(ctx, `INSERT INTO users (name) VALUES (?)`, "alice")
 			return err
 		})
@@ -69,11 +69,58 @@ func TestOpen(t *testing.T) {
 		require.NoError(t, sdb.QueryRow(`SELECT count(*) FROM users`).Scan(&count))
 		assert.Equal(t, 1, count)
 	})
+
+	t.Run("prepares a statement through the database/sql executor", func(t *testing.T) {
+		t.Parallel()
+
+		// Arrange
+		sdb := newTestDB(t)
+		executor := db.NewDatabaseSqlExecutor(sdb)
+		ctx := context.Background()
+		_, err := sdb.Exec(`CREATE TABLE users (name TEXT NOT NULL)`)
+		require.NoError(t, err)
+
+		// Act
+		err = executor.Do(ctx, func(ctx db.Context) error {
+			stmt, err := ctx.Querier().PrepareContext(ctx, `INSERT INTO users (name) VALUES (?)`)
+			if err != nil {
+				return err
+			}
+			for _, name := range []string{"alice", "bob"} {
+				if _, err = stmt.ExecContext(ctx, name); err != nil {
+					return err
+				}
+			}
+			return stmt.Close()
+		})
+
+		// Assert
+		require.NoError(t, err)
+		var count int
+		require.NoError(t, sdb.QueryRow(`SELECT count(*) FROM users`).Scan(&count))
+		assert.Equal(t, 2, count)
+	})
+
+	t.Run("a statement that does not parse fails to prepare", func(t *testing.T) {
+		t.Parallel()
+
+		// Arrange
+		executor := db.NewDatabaseSqlExecutor(newTestDB(t))
+
+		// Act
+		err := executor.Do(context.Background(), func(ctx db.Context) error {
+			_, err := ctx.Querier().PrepareContext(ctx, `NOT SQL`)
+			return err
+		})
+
+		// Assert
+		require.Error(t, err)
+	})
 }
 
 func newTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	sdb, err := Open(lol.ZeroTestLogger, filepath.Join(t.TempDir(), "app.db"))
+	sdb, err := Open(lol.NewNoopLogger(), filepath.Join(t.TempDir(), "app.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, sdb.Close()) })
 	return sdb

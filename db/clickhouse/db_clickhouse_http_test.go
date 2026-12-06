@@ -50,7 +50,7 @@ func newTestClickHouseHttp(t *testing.T, handler http.HandlerFunc) (*ClickhouseH
 		Transport: closeTrackingTransport{base: http.DefaultTransport, closed: closed},
 	}
 
-	return NewClickHouseHttp(lol.ZeroTestLogger, srv.URL, client), closed
+	return NewClickHouseHttp(lol.NewNoopLogger(), srv.URL, client), closed
 }
 
 func TestClickhouseHttp_Request_ClosesBodyOnUnexpectedStatus(t *testing.T) {

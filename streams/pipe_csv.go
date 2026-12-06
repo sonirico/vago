@@ -5,8 +5,6 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
-
-	"errors"
 )
 
 const (
@@ -42,13 +40,6 @@ func (p *TransformCSV[T]) WriteTo(ctx context.Context, w io.Writer) (written int
 	defer writer.Flush()
 
 	for p.stream.Next(ctx) {
-		if err = p.stream.Err(); err != nil {
-			if !errors.Is(err, io.EOF) {
-				err = fmt.Errorf("stream err: %w", err)
-			}
-			return
-		}
-
 		var (
 			header, record []string
 			data           = p.stream.Data()
@@ -76,11 +67,7 @@ func (p *TransformCSV[T]) WriteTo(ctx context.Context, w io.Writer) (written int
 
 	// Check for any remaining errors from the stream
 	if err = p.stream.Err(); err != nil {
-		if errors.Is(err, io.EOF) {
-			err = nil
-		} else {
-			err = fmt.Errorf("final stream error: %w", err)
-		}
+		err = fmt.Errorf("final stream error: %w", err)
 	}
 
 	return
