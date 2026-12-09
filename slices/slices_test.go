@@ -993,6 +993,165 @@ func TestPop(t *testing.T) {
 	}
 }
 
+// namedInts is a named slice type. Its values method only compiles on a
+// namedInts, never on a []int, so calling it on a result proves at compile
+// time that the function kept the caller's slice type.
+type namedInts []int
+
+func (s namedInts) values() []int { return s }
+
+func TestNamedSliceType(t *testing.T) {
+	type testCase struct {
+		name     string
+		actual   []int
+		expected []int
+	}
+
+	isEven := func(x int) bool { return x%2 == 0 }
+	double := func(x int) int { return x * 2 }
+
+	tests := []testCase{
+		{
+			name:     "MapInPlace",
+			actual:   MapInPlace(namedInts{1, 2}, double).values(),
+			expected: []int{2, 4},
+		},
+		{
+			name:     "Filter",
+			actual:   Filter(namedInts{1, 2, 3, 4}, isEven).values(),
+			expected: []int{2, 4},
+		},
+		{
+			name:     "FilterInPlace",
+			actual:   FilterInPlace(namedInts{1, 2, 3, 4}, isEven).values(),
+			expected: []int{2, 4},
+		},
+		{
+			name:     "Cut",
+			actual:   Cut(namedInts{1, 2, 3, 4}, 1, 2).values(),
+			expected: []int{1, 4},
+		},
+		{
+			name:     "Append",
+			actual:   Append(namedInts{1}, 2).values(),
+			expected: []int{1, 2},
+		},
+		{
+			name:     "AppendVector",
+			actual:   AppendVector(namedInts{1}, []int{2, 3}).values(),
+			expected: []int{1, 2, 3},
+		},
+		{
+			name:     "Delete",
+			actual:   Delete(namedInts{1, 2, 3}, 0).values(),
+			expected: []int{3, 2},
+		},
+		{
+			name:     "DeleteOrder",
+			actual:   DeleteOrder(namedInts{1, 2, 3}, 0).values(),
+			expected: []int{2, 3},
+		},
+		{
+			name:     "PushFront",
+			actual:   PushFront(namedInts{2}, 1).values(),
+			expected: []int{1, 2},
+		},
+		{
+			name:     "Unshift",
+			actual:   Unshift(namedInts{2}, 1).values(),
+			expected: []int{1, 2},
+		},
+		{
+			name:     "Insert",
+			actual:   Insert(namedInts{1, 3}, 2, 1).values(),
+			expected: []int{1, 2, 3},
+		},
+		{
+			name:     "InsertVector",
+			actual:   InsertVector(namedInts{1, 4}, []int{2, 3}, 1).values(),
+			expected: []int{1, 2, 3, 4},
+		},
+		{
+			name:     "Copy",
+			actual:   Copy(namedInts{1, 2}).values(),
+			expected: []int{1, 2},
+		},
+		{
+			name:     "Uniq",
+			actual:   Uniq(namedInts{1, 2, 1}).values(),
+			expected: []int{1, 2},
+		},
+		{
+			name:     "UniqFn",
+			actual:   UniqFn(namedInts{1, 2, 1}, testArrEq).values(),
+			expected: []int{1, 2},
+		},
+		{
+			name:     "UniqSorted",
+			actual:   UniqSorted(namedInts{1, 1, 2}).values(),
+			expected: []int{1, 2},
+		},
+		{
+			name:     "UniqSortedFn",
+			actual:   UniqSortedFn(namedInts{1, 1, 2}, testArrEq).values(),
+			expected: []int{1, 2},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if !Equals(test.expected, test.actual, testArrEq) {
+				t.Errorf("unexpected value, want %v, have %v", test.expected, test.actual)
+			}
+		})
+	}
+
+	t.Run("ExtractIdx", func(t *testing.T) {
+		res, item, ok := ExtractIdx(namedInts{1, 2, 3}, 0)
+
+		if !Equals([]int{3, 2}, res.values(), testArrEq) || item != 1 || !ok {
+			t.Errorf("unexpected values, want (%v, %d, %t), have (%v, %d, %t)",
+				[]int{3, 2}, 1, true, res, item, ok)
+		}
+	})
+
+	t.Run("Extract", func(t *testing.T) {
+		res, item, ok := Extract(namedInts{1, 2, 3}, isEven)
+
+		if !Equals([]int{1, 3}, res.values(), testArrEq) || item != 2 || !ok {
+			t.Errorf("unexpected values, want (%v, %d, %t), have (%v, %d, %t)",
+				[]int{1, 3}, 2, true, res, item, ok)
+		}
+	})
+
+	t.Run("Pop", func(t *testing.T) {
+		res, item, ok := Pop(namedInts{1, 2})
+
+		if !Equals([]int{1}, res.values(), testArrEq) || item != 2 || !ok {
+			t.Errorf("unexpected values, want (%v, %d, %t), have (%v, %d, %t)",
+				[]int{1}, 2, true, res, item, ok)
+		}
+	})
+
+	t.Run("PopFront", func(t *testing.T) {
+		res, item, ok := PopFront(namedInts{1, 2})
+
+		if !Equals([]int{2}, res.values(), testArrEq) || item != 1 || !ok {
+			t.Errorf("unexpected values, want (%v, %d, %t), have (%v, %d, %t)",
+				[]int{2}, 1, true, res, item, ok)
+		}
+	})
+
+	t.Run("Shift", func(t *testing.T) {
+		res, item, ok := Shift(namedInts{1, 2})
+
+		if !Equals([]int{2}, res.values(), testArrEq) || item != 1 || !ok {
+			t.Errorf("unexpected values, want (%v, %d, %t), have (%v, %d, %t)",
+				[]int{2}, 1, true, res, item, ok)
+		}
+	})
+}
+
 func testArrEq(x, y int) bool { return x == y }
 
 // ExampleFilter demonstrates filtering a slice to keep only elements that satisfy a condition.
@@ -1046,7 +1205,7 @@ func ExampleReduce() {
 	numbers := []int{1, 2, 3, 4, 5}
 
 	// Sum all numbers
-	sum := Reduce[int, int](numbers, func(acc, curr int) int {
+	sum := Reduce[[]int, int, int](numbers, func(acc, curr int) int {
 		return acc + curr
 	})
 
