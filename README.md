@@ -2905,7 +2905,7 @@ func ExampleReduce() {
 	numbers := []int{1, 2, 3, 4, 5}
 
 	// Sum all numbers
-	sum := Reduce[int, int](numbers, func(acc, curr int) int {
+	sum := Reduce[[]int, int, int](numbers, func(acc, curr int) int {
 		return acc + curr
 	})
 
