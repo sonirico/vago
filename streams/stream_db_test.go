@@ -19,6 +19,7 @@ type mockRows struct {
 	scanError error
 	nextError bool
 	closeErr  error
+	err       error
 }
 
 func (m *mockRows) Next() bool {
@@ -59,6 +60,10 @@ func (m *mockRows) Scan(dest ...any) error {
 func (m *mockRows) Close() error {
 	m.closed = true
 	return m.closeErr
+}
+
+func (m *mockRows) Err() error {
+	return m.err
 }
 
 // Test data structures
@@ -223,6 +228,7 @@ func TestStream_Termination(t *testing.T) {
 		return rows.Scan(&user.ID, &user.Name)
 	}
 	closeErr := errors.New("close failed")
+	rowsErr := errors.New("query failed between two rows")
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -243,6 +249,12 @@ func TestStream_Termination(t *testing.T) {
 			rows:      &mockRows{closeErr: closeErr},
 			ctx:       context.Background(),
 			expectErr: closeErr,
+		},
+		{
+			name:      "error of the rows on exhaustion becomes the stream error",
+			rows:      &mockRows{err: rowsErr},
+			ctx:       context.Background(),
+			expectErr: rowsErr,
 		},
 	}
 
