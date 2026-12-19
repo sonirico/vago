@@ -8,13 +8,15 @@ type DBRows interface {
 	Next() bool
 	Scan(dest ...any) error
 	Close() error
+	Err() error
 }
 
 // DBStream provides a ReadStream implementation for database rows.
 // It wraps DBRows and provides a generic interface for streaming database results.
 //
 // The DBStream closes the underlying rows when the stream ends: on exhaustion,
-// on a scan error, or when ctx is done. A caller that stops reading early
+// on a scan error, or when ctx is done. Rows that end because the query failed
+// between two rows end the stream with that error. A caller that stops reading early
 // closes the rows itself.
 type DBStream[T any] struct {
 	rows    DBRows
@@ -41,7 +43,7 @@ func (s *DBStream[T]) Next(ctx context.Context) bool {
 	}
 
 	if !s.rows.Next() {
-		s.finish(nil)
+		s.finish(s.rows.Err())
 		return false
 	}
 
@@ -70,8 +72,8 @@ func (s *DBStream[T]) Data() T {
 	return *s.current
 }
 
-// Err returns the terminal error: a scan error, the context's error, or the
-// error of closing the rows.
+// Err returns the terminal error: a scan error, the error of the rows, the
+// context's error, or the error of closing the rows.
 func (s *DBStream[T]) Err() error {
 	return s.err
 }
